@@ -1,0 +1,40 @@
+{
+  "id": "resp_example006",
+  "object": "response",
+  "status": "completed",
+  "model": "gpt-5",
+  "output": [
+    {
+      "content": [],
+      "encrypted_content": "ENCRYPTED_EXAMPLE",
+      "id": "rs_example007",
+      "summary": [
+        {
+          "text": "**Computing multiplication with calc tool**\n\nI need to compute 17 times 23 using the calc tool. It's clear that I should call functions.calc to get the result. There's the option for parallel tool calls, but since I only need one tool, I\u2019ll stick to calling functions.calc with the inputs {a:17, b:23}. After that, I'll remember to keep the formatting light and concise, avoiding any heavy styling. Finally, I\u2019ll deliver the answer as \u201c391.\u201d Let\u2019s get started!",
+          "type": "summary_text"
+        }
+      ],
+      "type": "reasoning"
+    },
+    {
+      "arguments": "{\"a\":17,\"b\":23}",
+      "call_id": "call_example001",
+      "id": "fc_example008",
+      "name": "calc",
+      "status": "completed",
+      "type": "function_call"
+    }
+  ],
+  "usage": {
+    "input_tokens": 58,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 0
+    },
+    "output_tokens": 187,
+    "output_tokens_details": {
+      "reasoning_tokens": 128
+    },
+    "total_tokens": 245
+  }
+}

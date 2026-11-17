@@ -1,0 +1,365 @@
+// Convert Pi transcript messages ↔ SAP AI Core orchestration ChatMessages.
+//
+// The orchestration v2 API splits input into two arrays:
+//   - `messagesHistory`: prior turns (assistant + user + tool)
+//   - `messages`: new messages for this call (usually the trailing user turn
+//     plus any placeholder-driven template messages from the config)
+//
+// splitHistory() puts the last user message into `messages` and the rest into
+// `messagesHistory`. The current transcript system prompt is inserted as a
+// leading system message in messagesHistory.
+
+import { createHash } from "node:crypto";
+import {
+  getCurrentSystemPrompt,
+  getCurrentTools,
+  normalizeContext,
+  type AssistantMessage,
+  type Context,
+  type ImageContent,
+  type Message,
+  type TextContent,
+  type ThinkingContent,
+  type Tool,
+  type ToolCall,
+  type ToolResultMessage,
+  type TranscriptContext,
+  type UserMessage,
+} from "@earendil-works/pi-ai";
+
+// AI Core accepts only [A-Za-z0-9_-] tool IDs up to 64 characters.
+export function normalizeToolCallId(id: string): string {
+  const safe = id.replace(/[^a-zA-Z0-9_-]/g, "_");
+  if (safe.length <= 64) return safe;
+
+  const hash = createHash("sha256").update(id).digest("hex").slice(0, 16);
+  return `${safe.slice(0, 64 - hash.length - 1)}_${hash}`;
+}
+
+/**
+ * Local aliases for the wire-format message shapes accepted by the
+ * orchestration completion endpoint. Kept structural (no imports from
+ * `@sap-ai-sdk`) so we stay dependency-free.
+ */
+export type UserChatMessageContentItem =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" } };
+export interface SystemChatMessage {
+  role: "system";
+  content: string;
+}
+export interface UserChatMessage {
+  role: "user";
+  content: string | UserChatMessageContentItem[];
+}
+export interface AssistantChatMessage {
+  role: "assistant";
+  content?: string | Array<{ type: "text"; text: string }> | null;
+  tool_calls?: Array<{
+    id: string;
+    type: "function";
+    function: { name: string; arguments: string };
+  }>;
+  reasoning_content?: Array<{ content: string; signature?: string }>;
+}
+export interface ToolChatMessage {
+  role: "tool";
+  tool_call_id: string;
+  content: string;
+}
+export type ChatMessage =
+  | SystemChatMessage
+  | UserChatMessage
+  | AssistantChatMessage
+  | ToolChatMessage;
+
+/**
+ * Replace unpaired UTF-16 surrogate halves with U+FFFD so JSON.stringify never
+ * emits an invalid Unicode sequence over the wire.
+ *
+ * SAP AI Core's orchestration endpoint has historically rejected requests
+ * containing lone surrogates (they fail the "Well-formed UTF-8" check).
+ */
+export function sanitizeSurrogates(input: string): string {
+  if (typeof input !== "string") {
+    // Defensive: omp's pi-ai fork sometimes hands us non-string content
+    // (e.g. an array of content blocks that was already coerced upstream).
+    // Stringify rather than crash — the caller is responsible for shape.
+    return String(input ?? "");
+  }
+  return input.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
+}
+
+type CompatibleContext = Context | TranscriptContext;
+
+function asTranscriptContext(context: CompatibleContext): TranscriptContext {
+  if (!("systemPrompt" in context) && !("tools" in context)) {
+    return context as TranscriptContext;
+  }
+  const legacy = context as Context & { systemPrompt?: string | string[] };
+  return normalizeContext({
+    ...legacy,
+    systemPrompt: Array.isArray(legacy.systemPrompt)
+      ? legacy.systemPrompt.join("\n\n")
+      : legacy.systemPrompt,
+  });
+}
+
+export function resolveContextTools(
+  context: CompatibleContext,
+): Tool<any>[] | undefined {
+  const tools = getCurrentTools(asTranscriptContext(context).messages);
+  return tools.length > 0 ? tools : undefined;
+}
+
+export function resolveSystemPrompt(context: CompatibleContext): string {
+  return sanitizeSurrogates(
+    getCurrentSystemPrompt(asTranscriptContext(context).messages),
+  );
+}
+
+// ---------- user message ---------------------------------------------------
+
+function encodeImageAsDataUrl(img: ImageContent): string {
+  // pi stores image data as base64 (per docs). Emit a data URL for SDK.
+  return `data:${img.mimeType};base64,${img.data}`;
+}
+
+function toUserChatMessage(msg: UserMessage): UserChatMessage {
+  if (typeof msg.content === "string") {
+    return { role: "user", content: sanitizeSurrogates(msg.content) };
+  }
+  const items: UserChatMessageContentItem[] = [];
+  for (const block of msg.content) {
+    if (block.type === "text") {
+      const text = sanitizeSurrogates(block.text);
+      if (text.trim().length > 0) items.push({ type: "text", text });
+    } else if (block.type === "image") {
+      items.push({
+        type: "image_url",
+        image_url: { url: encodeImageAsDataUrl(block) },
+      });
+    }
+  }
+  return { role: "user", content: items.length > 0 ? items : " " };
+}
+
+// ---------- assistant message ---------------------------------------------
+
+type TargetModel = { provider: string; api: string; id: string };
+
+function toAssistantChatMessage(msg: AssistantMessage, targetModel?: TargetModel): AssistantChatMessage {
+  const textBlocks: TextContent[] = [];
+  const thinkingBlocks: ThinkingContent[] = [];
+  const toolCalls: ToolCall[] = [];
+  for (const block of msg.content) {
+    if (block.type === "text") textBlocks.push(block);
+    else if (block.type === "thinking") thinkingBlocks.push(block);
+    else if (block.type === "toolCall") toolCalls.push(block);
+  }
+
+  const nonEmptyText = textBlocks.filter(
+    (block) => sanitizeSurrogates(block.text).trim().length > 0,
+  );
+
+  const sameModel =
+    targetModel === undefined ||
+    (msg.provider === targetModel.provider && msg.api === targetModel.api && msg.model === targetModel.id);
+  const replayThinking = sameModel ? thinkingBlocks : [];
+  const contentBlocks = sameModel
+    ? nonEmptyText
+    : [
+        ...thinkingBlocks
+          .filter((block) => block.thinking.trim().length > 0)
+          .map<TextContent>((block) => ({ type: "text", text: block.thinking })),
+        ...nonEmptyText,
+      ];
+
+  const out: AssistantChatMessage = { role: "assistant" };
+  if (contentBlocks.length > 0) {
+    if (contentBlocks.length === 1 && replayThinking.length === 0 && toolCalls.length === 0) {
+      out.content = sanitizeSurrogates(contentBlocks[0]!.text);
+    } else {
+      out.content = contentBlocks.map((block) => ({
+        type: "text" as const,
+        text: sanitizeSurrogates(block.text),
+      }));
+    }
+  }
+  if (replayThinking.length > 0) {
+    out.reasoning_content = replayThinking.map((block) => ({
+      content: sanitizeSurrogates(block.thinking),
+      signature: block.thinkingSignature,
+    }));
+  }
+  if (toolCalls.length > 0) {
+    out.tool_calls = toolCalls.map((tc) => ({
+      id: normalizeToolCallId(tc.id),
+      type: "function" as const,
+      function: {
+        name: tc.name,
+        arguments: JSON.stringify(tc.arguments ?? {}),
+      },
+    }));
+  }
+  return out;
+}
+
+/**
+ * True when an assistant chat message would serialize to neither text nor
+ * tool_calls. The orchestration LLM module rejects such messages with
+ * "Assistant message has neither text nor tool_calls" (400). This happens
+ * when:
+ *   - omp appends a trailing empty assistant shell as a continuation
+ *     prefill (the template API has no notion of assistant prefill), or
+ *   - a history turn's only content is a block type we don't serialize
+ *     (redactedThinking / fallback / image / server-tool), or
+ *   - a reasoning-only turn carries reasoning_content but no text/tools
+ *     (reasoning_content alone does not satisfy the API's requirement).
+ * reasoning_content does NOT rescue an otherwise-empty message.
+ */
+function isOrchestrationEmptyAssistant(m: ChatMessage): boolean {
+  if (m.role !== "assistant") return false;
+  const a = m as AssistantChatMessage;
+  if (Array.isArray(a.tool_calls) && a.tool_calls.length > 0) return false;
+  const c = a.content;
+  if (typeof c === "string") return c.trim().length === 0;
+  if (Array.isArray(c)) return c.every((item) => item.text.trim().length === 0);
+  return true; // undefined / null
+}
+
+// ---------- developer message ---------------------------------------------
+
+/**
+ * omp's pi-ai fork carries a first-class `developer` role (OpenAI-style,
+ * the successor to `system`). The earendil fork that the pi entry point
+ * uses has no such role. The orchestration template only understands
+ * system/user/assistant/tool, so we fold developer messages into a
+ * `system` wire message. Without this, the generic converter below would
+ * treat a developer message as a tool result and emit a `tool_call_id`-less
+ * tool message, which the completion endpoint rejects with a 400.
+ */
+function toDeveloperChatMessage(msg: {
+  content: string | Array<{ type: string; text?: string; mimeType?: string }>;
+}): SystemChatMessage {
+  return { role: "system", content: flattenToText(msg.content) };
+}
+
+/** Flatten string|block-array content down to a sanitized plain string. */
+function flattenToText(
+  content: string | Array<{ type: string; text?: string; mimeType?: string }>,
+): string {
+  if (typeof content === "string") return sanitizeSurrogates(content);
+  if (!Array.isArray(content)) return sanitizeSurrogates(String(content ?? ""));
+  const parts: string[] = [];
+  for (const block of content) {
+    if (block.type === "text" && typeof block.text === "string") {
+      parts.push(sanitizeSurrogates(block.text));
+    } else if (block.type === "image") {
+      parts.push(`[image: ${block.mimeType ?? "unknown"}]`);
+    }
+  }
+  return parts.join("\n");
+}
+
+// ---------- tool result ---------------------------------------------------
+
+/**
+ * Tool results become ToolChatMessages. Orchestration v2's ToolChatMessage
+ * carries `content: string | TextContent[]`, so we render any image blocks
+ * in the tool result as `[image: <mime>]` placeholders — proper vision
+ * tool-results land in a later milestone (see plan non-goals).
+ */
+function toToolChatMessage(msg: ToolResultMessage): ToolChatMessage {
+  const parts: string[] = [];
+  for (const block of msg.content) {
+    if (block.type === "text") parts.push(sanitizeSurrogates(block.text));
+    else if (block.type === "image") parts.push(`[image: ${block.mimeType}]`);
+  }
+  const combined = parts.join("\n") || "";
+  return {
+    role: "tool",
+    tool_call_id: normalizeToolCallId(msg.toolCallId),
+    content: msg.isError ? `[tool-error] ${combined}` : combined,
+  };
+}
+
+// ---------- top-level -----------------------------------------------------
+
+/** Convert a single pi Message to an orchestration ChatMessage. */
+export function toOrchestrationChatMessage(msg: Message, targetModel?: TargetModel): ChatMessage {
+  // `role` is read structurally: omp's Message union includes a `developer`
+  // role the earendil types don't declare, so we widen before switching.
+  const role = (msg as { role: string }).role;
+  if (role === "user") return toUserChatMessage(msg as UserMessage);
+  if (role === "assistant") return toAssistantChatMessage(msg as AssistantMessage, targetModel);
+  if (role === "developer") {
+    return toDeveloperChatMessage(msg as unknown as { content: string });
+  }
+  // OMP does not declare a `system` role in its Message union. If one arrives,
+  // normalize it to a system wire message rather
+  // than letting it fall through to the tool converter (tool_call_id-less
+  // tool messages are rejected with a 400 — the same bug the developer
+  // branch above guards against).
+  if (role === "system") {
+    return toDeveloperChatMessage(msg as unknown as { content: string });
+  }
+  return toToolChatMessage(msg as ToolResultMessage);
+}
+
+/**
+ * Split a transcript into `messagesHistory` + trailing `messages`.
+ *
+ * Rules:
+ *   - The replayed current system prompt is prepended to `messagesHistory`.
+ *   - The trailing user message goes into `messages`.
+ *   - Everything before the trailing user message goes into `messagesHistory`.
+ *   - If there is no user message at all, `messages` is empty (edge case;
+ *     callers should not send this to the API).
+ */
+export function splitHistory(context: CompatibleContext, targetModel?: TargetModel): {
+  messagesHistory: ChatMessage[];
+  messages: ChatMessage[];
+} {
+  const transcript = asTranscriptContext(context);
+  const converted = transcript.messages
+    .filter((message) => (message as { role: string }).role !== "system")
+    .map((message) => toOrchestrationChatMessage(message, targetModel));
+  const systemText = resolveSystemPrompt(transcript);
+  // Find the last user message index.
+  let trailingUserIdx = -1;
+  for (let i = converted.length - 1; i >= 0; i--) {
+    if (converted[i]!.role === "user") {
+      trailingUserIdx = i;
+      break;
+    }
+  }
+  const messagesHistory: ChatMessage[] = [];
+  if (systemText.length > 0) {
+    const sys: SystemChatMessage = { role: "system", content: systemText };
+    messagesHistory.push(sys);
+  }
+  if (trailingUserIdx < 0) {
+    // No user message — treat everything as history.
+    for (const m of converted) messagesHistory.push(m);
+    return {
+      messagesHistory: messagesHistory.filter((m) => !isOrchestrationEmptyAssistant(m)),
+      messages: [],
+    };
+  }
+  for (let i = 0; i < trailingUserIdx; i++) messagesHistory.push(converted[i]!);
+  const messages = [converted[trailingUserIdx]!];
+  // Include any trailing tool-result messages? No — those precede the user
+  // message conventionally. If they show up after the user message
+  // (unusual), they're still sent as `messages` for the API to process.
+  for (let i = trailingUserIdx + 1; i < converted.length; i++) {
+    messages.push(converted[i]!);
+  }
+  // Strip empty assistant shells (see isOrchestrationEmptyAssistant). Applied
+  // to both arrays so a prefill or reasoning-only turn in either position
+  // never triggers a 400. The trailing user message is unaffected.
+  return {
+    messagesHistory: messagesHistory.filter((m) => !isOrchestrationEmptyAssistant(m)),
+    messages: messages.filter((m) => !isOrchestrationEmptyAssistant(m)),
+  };
+}

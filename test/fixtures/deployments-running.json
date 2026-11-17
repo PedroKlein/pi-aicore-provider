@@ -1,0 +1,41 @@
+{
+  "count": 4,
+  "resources": [
+    {
+      "id": "dep-gpt-5",
+      "scenarioId": "foundation-models",
+      "status": "RUNNING",
+      "details": {
+        "resources": {
+          "backend_details": { "model": { "name": "gpt-5", "version": "latest" } }
+        }
+      }
+    },
+    {
+      "id": "dep-gpt-5-5",
+      "scenarioId": "foundation-models",
+      "status": "RUNNING",
+      "details": {
+        "resources": {
+          "backend_details": { "model": { "name": "gpt-5.5", "version": "latest" } }
+        }
+      }
+    },
+    {
+      "id": "dep-gpt-4o-mini",
+      "scenarioId": "foundation-models",
+      "status": "RUNNING",
+      "details": {
+        "resources": {
+          "backend_details": { "model": { "name": "gpt-4o-mini", "version": "latest" } }
+        }
+      }
+    },
+    {
+      "id": "dep-orchestration",
+      "scenarioId": "orchestration",
+      "status": "RUNNING",
+      "details": {}
+    }
+  ]
+}

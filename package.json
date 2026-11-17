@@ -1,0 +1,44 @@
+{
+  "name": "pi-aicore-provider",
+  "version": "0.1.0",
+  "description": "SAP AI Core provider extension for pi \u2014 dynamic model discovery via orchestration.",
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./src/pi.ts"
+    ]
+  },
+  "omp": {
+    "extensions": [
+      "./src/omp.ts"
+    ]
+  },
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "sap",
+    "ai-core",
+    "orchestration",
+    "llm"
+  ],
+  "author": "Pedro Klein",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PedroKlein/pi-aicore-provider.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.0.0",
+    "@earendil-works/pi-coding-agent": "1.0.0",
+    "@oh-my-pi/pi-coding-agent": "^17.3.5",
+    "typescript": "^5.6.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-timeout=10000 --experimental-strip-types --disable-warning=ExperimentalWarning 'test/**/*.test.ts'"
+  }
+}

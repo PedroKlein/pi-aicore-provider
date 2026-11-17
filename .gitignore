@@ -1,0 +1,22 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Test / coverage
+coverage/
+.vitest/
+
+# Local caches
+.pi-sap-ai-core-cache/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Local planning notes
+PLAN.md

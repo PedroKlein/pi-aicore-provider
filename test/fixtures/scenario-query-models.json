@@ -1,0 +1,121 @@
+{
+  "count": 5,
+  "resources": [
+    {
+      "model": "anthropic--claude-4.5-opus",
+      "executableId": "azure-openai",
+      "description": "Anthropic Claude Opus 4.5 via SAP AI Core Orchestration",
+      "displayName": "Claude Opus 4.5",
+      "provider": "anthropic",
+      "accessType": "Remote",
+      "allowedScenarios": [
+        { "executableId": "orchestration", "scenarioId": "orchestration" },
+        { "executableId": "anthropic", "scenarioId": "foundation-models" }
+      ],
+      "versions": [
+        {
+          "name": "1",
+          "isLatest": true,
+          "deprecated": false,
+          "contextLength": 200000,
+          "inputTypes": ["text", "image"],
+          "capabilities": ["tools", "thinking"],
+          "streamingSupported": true,
+          "cost": [
+            { "inputCost": "0.015" },
+            { "outputCost": "0.075" }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "openai--gpt-5",
+      "executableId": "azure-openai",
+      "description": "OpenAI GPT-5 via SAP AI Core Orchestration",
+      "provider": "OpenAI",
+      "allowedScenarios": [
+        { "executableId": "orchestration", "scenarioId": "orchestration" },
+        { "executableId": "azure-openai", "scenarioId": "foundation-models" }
+      ],
+      "versions": [
+        {
+          "name": "2024-06-01-preview",
+          "isLatest": false,
+          "deprecated": true,
+          "retirementDate": "2099-01-01T00:00:00Z",
+          "contextLength": 128000,
+          "inputTypes": ["text"],
+          "streamingSupported": true,
+          "suggestedReplacements": ["openai--gpt-5"]
+        },
+        {
+          "name": "2025-04-14",
+          "isLatest": true,
+          "deprecated": false,
+          "contextLength": 400000,
+          "inputTypes": ["text", "image"],
+          "capabilities": ["tools", "reasoning"],
+          "streamingSupported": true
+        }
+      ]
+    },
+    {
+      "model": "google--gemini-legacy",
+      "executableId": "gcp-vertexai",
+      "description": "Legacy Gemini — already retired",
+      "provider": "google",
+      "allowedScenarios": [
+        { "executableId": "orchestration", "scenarioId": "orchestration" }
+      ],
+      "versions": [
+        {
+          "name": "1.0",
+          "isLatest": true,
+          "deprecated": true,
+          "retirementDate": "2000-01-01T00:00:00Z",
+          "contextLength": 32000,
+          "streamingSupported": true
+        }
+      ]
+    },
+    {
+      "model": "mistralai--mistral-embed-only",
+      "executableId": "mistralai",
+      "description": "Model that only exposes foundation-models, not orchestration",
+      "provider": "mistralai",
+      "allowedScenarios": [
+        { "executableId": "mistralai", "scenarioId": "foundation-models" }
+      ],
+      "versions": [
+        {
+          "name": "1",
+          "isLatest": true,
+          "deprecated": false,
+          "contextLength": 128000
+        }
+      ]
+    },
+    {
+      "model": "amazon--nova-lite",
+      "executableId": "aws-bedrock",
+      "description": "Amazon Nova Lite — deprecated but not retired",
+      "provider": "amazon",
+      "allowedScenarios": [
+        { "executableId": "orchestration", "scenarioId": "orchestration" },
+        { "executableId": "aws-bedrock", "scenarioId": "foundation-models" }
+      ],
+      "versions": [
+        {
+          "name": "1",
+          "isLatest": true,
+          "deprecated": true,
+          "retirementDate": "2099-06-01T00:00:00Z",
+          "contextLength": 300000,
+          "inputTypes": ["text", "image"],
+          "streamingSupported": true,
+          "suggestedReplacements": ["amazon--nova-pro"]
+        }
+      ]
+    }
+  ]
+}
