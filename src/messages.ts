@@ -27,8 +27,10 @@ import {
   type UserMessage,
 } from "@earendil-works/pi-ai";
 
-// AI Core accepts only [A-Za-z0-9_-] tool IDs up to 64 characters.
+// Ordinary tool IDs must fit AI Core's identifier constraints.
 export function normalizeToolCallId(id: string): string {
+  // SAP embeds Gemini thought signatures in IDs; replay must preserve them verbatim.
+  if (id.includes("__sig_")) return id;
   const safe = id.replace(/[^a-zA-Z0-9_-]/g, "_");
   if (safe.length <= 64) return safe;
 
@@ -194,7 +196,7 @@ function toAssistantChatMessage(msg: AssistantMessage, targetModel?: TargetModel
   }
   if (toolCalls.length > 0) {
     out.tool_calls = toolCalls.map((tc) => ({
-      id: normalizeToolCallId(tc.id),
+      id: normalizeToolCallId(sameModel ? tc.id : tc.id.split("__sig_", 1)[0]!),
       type: "function" as const,
       function: {
         name: tc.name,
@@ -322,9 +324,23 @@ export function splitHistory(context: CompatibleContext, targetModel?: TargetMod
   messages: ChatMessage[];
 } {
   const transcript = asTranscriptContext(context);
+  const toolCallIds = new Map<string, string>();
   const converted = transcript.messages
     .filter((message) => (message as { role: string }).role !== "system")
-    .map((message) => toOrchestrationChatMessage(message, targetModel));
+    .map((message) => {
+      const converted = toOrchestrationChatMessage(message, targetModel);
+      if (message.role === "assistant" && converted.role === "assistant") {
+        const calls = message.content.filter((block) => block.type === "toolCall");
+        for (const [index, call] of calls.entries()) {
+          toolCallIds.set(call.id, converted.tool_calls![index]!.id);
+        }
+      } else if (converted.role === "tool") {
+        // Results must use the originating call's ID, including any foreign-signature removal.
+        converted.tool_call_id = toolCallIds.get((message as ToolResultMessage).toolCallId)
+          ?? converted.tool_call_id;
+      }
+      return converted;
+    });
   const systemText = resolveSystemPrompt(transcript);
   // Find the last user message index.
   let trailingUserIdx = -1;
