@@ -154,6 +154,17 @@ The provider rewrites AI Core overflow errors to start with
 `context_length_exceeded:` so Pi can compact the session and retry. If that
 doesn't happen, turn on debug logging and include the logged error in an issue.
 
+### Gemini reports a missing `thought_signature`
+
+SAP embeds Gemini thought signatures in tool-call IDs (`__sig_...`). The
+provider must replay these IDs unchanged, including on the matching tool
+results. Normalizing or shortening them causes a 400 on continuation.
+
+After installing a fixed provider, use `/reload` or restart Pi. If the
+session history already contains rewritten IDs, start a fresh session;
+missing signatures cannot be reconstructed. History that still contains
+SAP's original IDs can be replayed by the fixed provider.
+
 ### Responses arrive in large chunks
 
 Orchestration sometimes sends a large block of text instead of token-sized

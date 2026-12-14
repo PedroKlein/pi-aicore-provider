@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
+import { PROVIDER_ID, SAP_AI_CORE_API } from "../src/mapping.ts";
 import {
   buildResponsesRequest,
   extractResponsesError,
@@ -15,6 +16,7 @@ import {
   getResponsesId,
   getResponsesUsage,
   responsesPath,
+  toResponsesInput,
   toResponsesTools,
   type ResponsesResponse,
 } from "../src/responses.ts";
@@ -153,6 +155,30 @@ describe("Responses message + error + status parsing", () => {
     assert.equal(extractResponsesError({ error: null }), undefined);
     const e = extractResponsesError({ error: { message: "bad request", code: 400 } });
     assert.match(e!.message, /Responses API error: 400: bad request/);
+  });
+});
+
+describe("toResponsesInput", () => {
+  it("strips foreign Gemini signatures from paired tool-call IDs", () => {
+    const signedId = `call_1__sig_${"opaque+/".repeat(20)}=`;
+    const input = toResponsesInput({
+      messages: [
+        { role: "user", content: "Multiply", timestamp: 0 },
+        {
+          role: "assistant",
+          provider: PROVIDER_ID,
+          api: SAP_AI_CORE_API,
+          model: "gemini",
+          content: [{ type: "toolCall", id: signedId, name: "multiply", arguments: {} }],
+          stopReason: "toolUse",
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+          timestamp: 0,
+        },
+        { role: "toolResult", toolCallId: signedId, toolName: "multiply", content: [{ type: "text", text: "391" }], isError: false, timestamp: 0 },
+      ],
+    }, { provider: PROVIDER_ID, api: SAP_AI_CORE_API, id: "gpt-5.5" }) as { call_id?: string }[];
+    const callIds = input.flatMap((item) => (item.call_id ? [item.call_id] : []));
+    assert.deepEqual(callIds, ["call_1", "call_1"]);
   });
 });
 

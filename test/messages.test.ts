@@ -10,6 +10,7 @@ import {
   type UserMessage,
 } from "@earendil-works/pi-ai";
 import {
+  normalizeToolCallId,
   resolveContextTools,
   sanitizeSurrogates,
   splitHistory,
@@ -127,6 +128,35 @@ function assistantWith(content: AssistantMessage["content"]): AssistantMessage {
     timestamp: now,
   };
 }
+
+describe("signed tool-call history", () => {
+  const prefix = `call_${"x".repeat(80)}+`;
+  const signedId = `${prefix}__sig_${"opaque+/".repeat(20)}=`;
+
+  for (const changed of ["provider", "api", "id"] as const) {
+    it(`removes foreign signatures and preserves pairing when ${changed} changes`, () => {
+      const assistant = assistantWith([
+        { type: "toolCall", id: signedId, name: "multiply", arguments: { a: 17, b: 23 } },
+      ]);
+      const context: Context = {
+        messages: [
+          { role: "user", content: "Multiply", timestamp: now },
+          assistant,
+          { role: "toolResult", toolCallId: signedId, toolName: "multiply", content: [{ type: "text", text: "391" }], isError: false, timestamp: now },
+          { role: "user", content: "Thanks", timestamp: now },
+        ],
+      };
+      const before = JSON.stringify(context);
+      const target = { provider: assistant.provider, api: assistant.api, id: assistant.model, [changed]: "different" };
+      const { messagesHistory } = splitHistory(context, target);
+      const call = messagesHistory.find((message) => message.role === "assistant");
+      const result = messagesHistory.find((message) => message.role === "tool");
+      assert.equal(call?.tool_calls?.[0]?.id, normalizeToolCallId(prefix));
+      assert.equal(result?.tool_call_id, call?.tool_calls?.[0]?.id);
+      assert.equal(JSON.stringify(context), before, "Conversion must not mutate the transcript");
+    });
+  }
+});
 
 describe("toOrchestrationChatMessage — assistant", () => {
   it("single text block becomes a plain string content", () => {

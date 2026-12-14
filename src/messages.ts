@@ -194,7 +194,8 @@ function toAssistantChatMessage(msg: AssistantMessage, targetModel?: TargetModel
   }
   if (toolCalls.length > 0) {
     out.tool_calls = toolCalls.map((tc) => ({
-      id: normalizeToolCallId(tc.id),
+      // Orchestration embeds Gemini thought signatures in IDs; same-model replay must keep them verbatim.
+      id: sameModel && tc.id.includes("__sig_") ? tc.id : normalizeToolCallId(tc.id.split("__sig_", 1)[0]!),
       type: "function" as const,
       function: {
         name: tc.name,
@@ -322,9 +323,23 @@ export function splitHistory(context: CompatibleContext, targetModel?: TargetMod
   messages: ChatMessage[];
 } {
   const transcript = asTranscriptContext(context);
+  const toolCallIds = new Map<string, string>();
   const converted = transcript.messages
     .filter((message) => (message as { role: string }).role !== "system")
-    .map((message) => toOrchestrationChatMessage(message, targetModel));
+    .map((message) => {
+      const converted = toOrchestrationChatMessage(message, targetModel);
+      if (message.role === "assistant" && converted.role === "assistant") {
+        const calls = message.content.filter((block) => block.type === "toolCall");
+        for (const [index, call] of calls.entries()) {
+          toolCallIds.set(call.id, converted.tool_calls![index]!.id);
+        }
+      } else if (converted.role === "tool") {
+        // Results must use the originating call's ID, including any foreign-signature removal.
+        converted.tool_call_id = toolCallIds.get((message as ToolResultMessage).toolCallId)
+          ?? converted.tool_call_id;
+      }
+      return converted;
+    });
   const systemText = resolveSystemPrompt(transcript);
   // Find the last user message index.
   let trailingUserIdx = -1;
