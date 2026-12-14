@@ -360,7 +360,7 @@ function pushAssistantItems(
       const [rawCallId = tc.id, itemId] = tc.id.split("|");
       const item: Record<string, unknown> = {
         type: "function_call",
-        call_id: normalizeToolCallId(rawCallId),
+        call_id: responsesCallId(rawCallId),
         name: tc.name,
         arguments: JSON.stringify(tc.arguments ?? {}),
       };
@@ -368,6 +368,11 @@ function pushAssistantItems(
       items.push(item);
     }
   }
+}
+
+// Gemini thought signatures embedded by orchestration are meaningless to the Responses API.
+function responsesCallId(id: string): string {
+  return normalizeToolCallId(id.split("__sig_", 1)[0]!);
 }
 
 function toolResultInputItem(msg: ToolResultMessage): unknown {
@@ -380,7 +385,7 @@ function toolResultInputItem(msg: ToolResultMessage): unknown {
   const text = parts.join("\n") || "(no tool output)";
   return {
     type: "function_call_output",
-    call_id: normalizeToolCallId(callId),
+    call_id: responsesCallId(callId),
     output: msg.isError ? `[tool-error] ${text}` : text,
   };
 }

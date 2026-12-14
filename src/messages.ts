@@ -27,10 +27,8 @@ import {
   type UserMessage,
 } from "@earendil-works/pi-ai";
 
-// Ordinary tool IDs must fit AI Core's identifier constraints.
+// AI Core accepts only [A-Za-z0-9_-] tool IDs up to 64 characters.
 export function normalizeToolCallId(id: string): string {
-  // SAP embeds Gemini thought signatures in IDs; replay must preserve them verbatim.
-  if (id.includes("__sig_")) return id;
   const safe = id.replace(/[^a-zA-Z0-9_-]/g, "_");
   if (safe.length <= 64) return safe;
 
@@ -196,7 +194,8 @@ function toAssistantChatMessage(msg: AssistantMessage, targetModel?: TargetModel
   }
   if (toolCalls.length > 0) {
     out.tool_calls = toolCalls.map((tc) => ({
-      id: normalizeToolCallId(sameModel ? tc.id : tc.id.split("__sig_", 1)[0]!),
+      // Orchestration embeds Gemini thought signatures in IDs; same-model replay must keep them verbatim.
+      id: sameModel && tc.id.includes("__sig_") ? tc.id : normalizeToolCallId(tc.id.split("__sig_", 1)[0]!),
       type: "function" as const,
       function: {
         name: tc.name,
