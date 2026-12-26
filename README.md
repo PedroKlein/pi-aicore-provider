@@ -8,6 +8,9 @@ and cost reporting are supported.
 The provider ID is `sap-ai-core`. Models appear as `sap-ai-core/<model-id>`,
 for example `sap-ai-core/claude-4.5-sonnet` or `sap-ai-core/gpt-5`.
 
+The same code is also a [Pi Roam](#pi-roam) plugin, `pedroklein.aicore`, in
+[`roam/`](./roam/).
+
 ## Quick start
 
 You need Pi, an SAP AI Core service key, and the name of an AI Core resource
@@ -220,6 +223,19 @@ hours. If a refresh fails, the provider uses the previous entry.
 The package also has an oh-my-pi entry point. It reads `AICORE_SERVICE_KEY` or
 a service-key file at startup. It does not support `/login`.
 
+### Pi Roam
+
+[`roam/`](./roam/) is a Pi Roam plugin (`pedroklein.aicore`) over the same
+request code. Install this repository's folder as a plugin source; the
+repository's `package.json` names the plugin folder (`chord.plugins`).
+
+You make one SAP AI Core provider per resource group in a place's Settings. The
+sign-in takes the service key JSON, or the path of a file with it, and offers
+the tenant's resource groups that run orchestration. The key is kept in Pi's
+Secrets. The server gets one OAuth token and the group's orchestration
+deployment and hands only those to each session's requests. The key never
+reaches a session. [`roam/README.md`](./roam/README.md) has the details.
+
 ## How it works
 
 The provider asks AI Core for the models in your resource group, keeps the
@@ -245,6 +261,18 @@ Load the local copy in Pi:
 ```bash
 pi -e ./src/pi.ts --list-models sap-ai-core
 ```
+
+The Pi Roam plugin checks and tests against the Pi desktop app's runtime,
+linked into `node_modules` (run it again after a Pi update):
+
+```bash
+npm run roam:link
+npm run roam:check
+npm run roam:test
+```
+
+`node roam/test/fake-aicore.ts` starts a fake AI Core and writes a service key
+for it to `/tmp/fake-aicore-key.json`, for trying the plugin in a throwaway Pi.
 
 ## License
 

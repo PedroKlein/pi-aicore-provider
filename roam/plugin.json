@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pedroklein.aicore",
+	"version": "0.1.0",
+	"title": "SAP AI Core",
+	"description": "SAP AI Core as a model provider: sign in with a service key, pick a resource group, and its models reach the sessions of the place.",
+	"requires": ["pi.providers", "pi.auth", "pi.secrets"]
+}
