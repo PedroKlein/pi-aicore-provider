@@ -22,8 +22,7 @@ import {
   calculateCost,
   createAssistantMessageEventStream,
 } from "@earendil-works/pi-ai";
-import { parseServiceKey } from "./config.ts";
-import { AiCoreClient } from "./http.ts";
+import { requestClient } from "./http.ts";
 import { explainOrchestrationError } from "./errors.ts";
 import { log } from "./log.ts";
 import { SAP_AI_CORE_API, type SapAiCoreModel } from "./mapping.ts";
@@ -135,9 +134,7 @@ function streamStreaming(
     try {
       stream.push({ type: "start", partial: { ...output } });
 
-      if (!options?.apiKey) throw new Error("SAP AI Core: no credential resolved");
-      const key = parseServiceKey(options.apiKey);
-      const client = new AiCoreClient(key);
+      const client = requestClient(options as { apiKey?: string; env?: Record<string, string> });
 
       const cfg = buildOrchestrationConfig(model, context, options);
       const deploymentId = await client.resolveOrchestrationDeploymentId(rg, options?.signal);

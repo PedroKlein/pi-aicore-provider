@@ -10,7 +10,7 @@
 //
 // It has zero third-party dependencies.
 
-import type { BtpServiceKey } from "./config.ts";
+import { type BtpServiceKey, parseServiceKey } from "./config.ts";
 
 // ---------- OAuth2 -------------------------------------------------------
 
@@ -27,6 +27,8 @@ interface CachedToken {
  */
 export class TokenProvider {
   private cache = new Map<string, CachedToken>();
+  /** Fetches in flight per key: concurrent first calls share one. */
+  private pending = new Map<string, Promise<CachedToken>>();
   /** Refresh a token this many ms before its declared expiry. */
   private readonly earlyRefreshMs = 60_000;
   private readonly now: () => number;
@@ -42,7 +44,12 @@ export class TokenProvider {
     if (cached && cached.expiresAt - this.earlyRefreshMs > this.now()) {
       return cached.accessToken;
     }
-    const fresh = await this.fetchToken(key);
+    let fetching = this.pending.get(cacheKey);
+    if (!fetching) {
+      fetching = this.fetchToken(key).finally(() => this.pending.delete(cacheKey));
+      this.pending.set(cacheKey, fetching);
+    }
+    const fresh = await fetching;
     this.cache.set(cacheKey, fresh);
     return fresh.accessToken;
   }
@@ -94,19 +101,38 @@ export class TokenProvider {
  * All AI Core REST paths hang under `/v2/`, matching the SAP SDK's
  * `getTargetUrl` behaviour.
  */
+/** A host's ready token and the API address it is for. */
+interface TokenAccess {
+  readonly apiUrl: string;
+  readonly token: string;
+}
+
+function isTokenAccess(access: BtpServiceKey | TokenAccess): access is TokenAccess {
+  return typeof (access as Partial<TokenAccess>).token === "string";
+}
+
 export class AiCoreClient {
-  readonly key: BtpServiceKey;
-  private readonly tokens: TokenProvider;
+  /** The service key this client mints tokens from; none for a client given a ready token. */
+  readonly key: BtpServiceKey | undefined;
+  private readonly apiUrl: string;
+  private readonly bearer: () => Promise<string>;
   private readonly fetchImpl: typeof fetch;
   private orchestrationDeploymentCache = new Map<string, string>();
 
   constructor(
-    key: BtpServiceKey,
+    access: BtpServiceKey | TokenAccess,
     tokens: TokenProvider = new TokenProvider(),
     fetchImpl: typeof fetch = fetch,
   ) {
-    this.key = key;
-    this.tokens = tokens;
+    if (isTokenAccess(access)) {
+      this.key = undefined;
+      this.apiUrl = access.apiUrl;
+      this.bearer = async () => access.token;
+    } else {
+      this.key = access;
+      this.apiUrl = access.serviceurls.AI_API_URL;
+      this.bearer = () => tokens.getToken(access);
+    }
     this.fetchImpl = fetchImpl;
   }
 
@@ -117,7 +143,7 @@ export class AiCoreClient {
     opts: { query?: Record<string, string | undefined>; signal?: AbortSignal } = {},
   ): Promise<T> {
     const url = this.buildUrl(path, opts.query);
-    const token = await this.tokens.getToken(this.key);
+    const token = await this.bearer();
     const res = await this.fetchImpl(url, {
       method: "GET",
       headers: {
@@ -150,7 +176,7 @@ export class AiCoreClient {
     } = {},
   ): Promise<TRes> {
     const url = this.buildUrl(path);
-    const token = await this.tokens.getToken(this.key);
+    const token = await this.bearer();
     const res = await this.fetchImpl(url, {
       method: "POST",
       headers: {
@@ -189,7 +215,7 @@ export class AiCoreClient {
     } = {},
   ): Promise<AsyncIterable<unknown>> {
     const url = this.buildUrl(path);
-    const token = await this.tokens.getToken(this.key);
+    const token = await this.bearer();
     const res = await this.fetchImpl(url, {
       method: "POST",
       headers: {
@@ -215,7 +241,7 @@ export class AiCoreClient {
   }
 
   private buildUrl(path: string, query?: Record<string, string | undefined>): string {
-    const base = this.key.serviceurls.AI_API_URL.replace(/\/$/, "");
+    const base = this.apiUrl.replace(/\/$/, "");
     const cleaned = path.replace(/^\/+/, "");
     let url = `${base}/v2/${cleaned}`;
     if (query) {
@@ -264,10 +290,35 @@ export class AiCoreClient {
     return first.id;
   }
 
+  /** Takes `deploymentId` as resource group `resourceGroup`'s orchestration deployment, as its host resolved it. */
+  knowOrchestrationDeployment(resourceGroup: string, deploymentId: string): void {
+    this.orchestrationDeploymentCache.set(resourceGroup, deploymentId);
+  }
+
   /** Test helper: invalidate the deployment cache. */
   _invalidateDeploymentCache(): void {
     this.orchestrationDeploymentCache.clear();
   }
+}
+
+/**
+ * The client for one model request. A host that mints tokens itself (Pi Roam's server) passes the token as `apiKey`
+ * and its API address as `PI_SAP_AICORE_API_URL`; otherwise `apiKey` is the service key JSON and the client mints.
+ * A host that resolved the group's orchestration deployment passes it as `PI_SAP_AICORE_ORCHESTRATION_DEPLOYMENT`.
+ */
+export function requestClient(
+  options: { apiKey?: string; env?: Record<string, string> } | undefined,
+  fetchImpl: typeof fetch = fetch,
+): AiCoreClient {
+  if (!options?.apiKey) throw new Error("SAP AI Core: no credential resolved");
+  const apiUrl = options.env?.PI_SAP_AICORE_API_URL;
+  const client = apiUrl
+    ? new AiCoreClient({ apiUrl, token: options.apiKey }, undefined, fetchImpl)
+    : new AiCoreClient(parseServiceKey(options.apiKey), new TokenProvider(Date.now, fetchImpl), fetchImpl);
+  const group = options.env?.PI_SAP_AICORE_RESOURCE_GROUP;
+  const deployment = options.env?.PI_SAP_AICORE_ORCHESTRATION_DEPLOYMENT;
+  if (group && deployment) client.knowOrchestrationDeployment(group, deployment);
+  return client;
 }
 
 // ---------- SSE decoder --------------------------------------------------

@@ -32,8 +32,7 @@ import {
   calculateCost,
   createAssistantMessageEventStream,
 } from "@earendil-works/pi-ai";
-import { parseServiceKey } from "./config.ts";
-import { AiCoreClient } from "./http.ts";
+import { requestClient } from "./http.ts";
 import { log } from "./log.ts";
 import { SAP_AI_CORE_API, type SapAiCoreModel, sapModelName } from "./mapping.ts";
 import { REASONING_MAX_TOKENS_FLOOR } from "./reasoning.ts";
@@ -601,13 +600,11 @@ export function streamResponses(
 ): AssistantMessageEventStream {
   const deploymentId = model.responsesDeploymentId;
   try {
-    if (!options?.apiKey) throw new Error("SAP AI Core: no credential resolved");
     if (!deploymentId) {
       throw new Error(`SAP AI Core: no foundation Responses deployment for '${model.id}'`);
     }
-    const key = parseServiceKey(options.apiKey);
+    const client = requestClient(options as { apiKey?: string; env?: Record<string, string> });
     const rg = (options as any)?.env?.PI_SAP_AICORE_RESOURCE_GROUP ?? "default";
-    const client = new AiCoreClient(key);
     return streamResponsesWith(client, deploymentId, rg, model, context, options);
   } catch (err) {
     const stream = createAssistantMessageEventStream();

@@ -25,8 +25,7 @@ import {
   calculateCost,
   createAssistantMessageEventStream,
 } from "@earendil-works/pi-ai";
-import { parseServiceKey } from "./config.ts";
-import { AiCoreClient } from "./http.ts";
+import { requestClient } from "./http.ts";
 import { explainOrchestrationError } from "./errors.ts";
 import { log } from "./log.ts";
 import { PROVIDER_ID, SAP_AI_CORE_API, type SapAiCoreModel, sapModelName } from "./mapping.ts";
@@ -46,12 +45,6 @@ import {
   getTokenUsage,
 } from "./orchestration.ts";
 import { buildReasoningParams } from "./reasoning.ts";
-
-/** Emitted from options.apiKey by pi's auth pipeline (stringified BTP key). */
-function extractServiceKey(options: { apiKey?: string } | undefined) {
-  if (!options?.apiKey) throw new Error("SAP AI Core: no credential resolved");
-  return parseServiceKey(options.apiKey);
-}
 
 /** Pull the resource group out of options.env (provider-scoped). */
 function extractResourceGroup(options: { env?: Record<string, string> } | undefined): string {
@@ -182,8 +175,7 @@ export function streamNonStreaming(
     try {
       stream.push({ type: "start", partial: { ...output } });
 
-      const key = extractServiceKey(options as any);
-      const client = new AiCoreClient(key);
+      const client = requestClient(options as any);
 
       const cfg = buildOrchestrationConfig(model, context, options);
       const deploymentId = await client.resolveOrchestrationDeploymentId(rg, options?.signal);

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { BtpServiceKey } from "../src/config.ts";
-import { AiCoreClient, TokenProvider, sseJsonIterator } from "../src/http.ts";
+import { AiCoreClient, TokenProvider, requestClient, sseJsonIterator } from "../src/http.ts";
 
 const KEY: BtpServiceKey = {
   clientid: "cid",
@@ -62,6 +62,19 @@ describe("TokenProvider", () => {
     now += 3_600_000 - 30_000;
     assert.equal(await tp.getToken(KEY), "tok-2"); // refreshed
     assert.equal(calls, 2);
+  });
+
+  it("fetches one token for concurrent first calls", async () => {
+    let calls = 0;
+    const fetchImpl = fakeFetch(async () => {
+      calls++;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return new Response(JSON.stringify({ access_token: `tok-${calls}`, expires_in: 3600 }));
+    });
+    const tp = new TokenProvider(() => 0, fetchImpl);
+    const tokens = await Promise.all([tp.getToken(KEY), tp.getToken(KEY)]);
+    assert.deepEqual(tokens, ["tok-1", "tok-1"]);
+    assert.equal(calls, 1);
   });
 
   it("throws with a redacted message on 401", async () => {
@@ -217,5 +230,61 @@ describe("sseJsonIterator", () => {
     const out: unknown[] = [];
     for await (const chunk of sseJsonIterator(toStream(sse))) out.push(chunk);
     assert.deepEqual(out, [{ a: 1 }, { b: 2 }]);
+  });
+});
+
+describe("requestClient", () => {
+  it("signs with the host's bearer token at its API address, minting none", async () => {
+    const seen: { url: string; auth: string }[] = [];
+    const fetchImpl = fakeFetch(async (url, init) => {
+      seen.push({ url, auth: (init.headers as any).Authorization });
+      return new Response(JSON.stringify({ resources: [{ id: "dep-1" }] }));
+    });
+    const client = requestClient(
+      { apiKey: "host-token", env: { PI_SAP_AICORE_API_URL: "https://api.example.com/" } },
+      fetchImpl,
+    );
+    await client.resolveOrchestrationDeploymentId("default");
+    assert.deepEqual(seen, [
+      {
+        url: "https://api.example.com/v2/lm/deployments?scenarioId=orchestration&status=RUNNING",
+        auth: "Bearer host-token",
+      },
+    ]);
+  });
+
+  it("mints a token from a service key without an API address", async () => {
+    const urls: string[] = [];
+    const fetchImpl = fakeFetch(async (url) => {
+      urls.push(url);
+      return url.endsWith("/oauth/token")
+        ? new Response(JSON.stringify({ access_token: "t", expires_in: 60 }))
+        : new Response(JSON.stringify({ resources: [{ id: "dep-1" }] }));
+    });
+    const client = requestClient({ apiKey: JSON.stringify(KEY) }, fetchImpl);
+    await client.resolveOrchestrationDeploymentId("default");
+    assert.equal(urls[0], "https://auth.example.com/oauth/token");
+  });
+
+  it("takes the orchestration deployment its host resolved, asking AI Core nothing", async () => {
+    const fetchImpl = fakeFetch(async () => {
+      throw new Error("no request expected");
+    });
+    const client = requestClient(
+      {
+        apiKey: "host-token",
+        env: {
+          PI_SAP_AICORE_API_URL: "https://api.example.com",
+          PI_SAP_AICORE_RESOURCE_GROUP: "team",
+          PI_SAP_AICORE_ORCHESTRATION_DEPLOYMENT: "orch-1",
+        },
+      },
+      fetchImpl,
+    );
+    assert.equal(await client.resolveOrchestrationDeploymentId("team"), "orch-1");
+  });
+
+  it("refuses a request without a credential", () => {
+    assert.throws(() => requestClient({}), /no credential resolved/);
   });
 });
