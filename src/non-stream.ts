@@ -30,9 +30,11 @@ import { explainOrchestrationError } from "./errors.ts";
 import { log } from "./log.ts";
 import { PROVIDER_ID, SAP_AI_CORE_API, type SapAiCoreModel, sapModelName } from "./mapping.ts";
 import { resolveContextTools, splitHistory } from "./messages.ts";
+import { completionUsage, markPromptCache } from "./prompt-cache.ts";
 import {
   buildCompletionPostRequest,
   completionPath,
+  type CompletionRequestPayload,
   type CompletionPostResponse,
   type OrchestrationModuleConfig,
   type OrchestrationTool,
@@ -179,13 +181,10 @@ export function streamNonStreaming(
 
       const cfg = buildOrchestrationConfig(model, context, options);
       const deploymentId = await client.resolveOrchestrationDeploymentId(rg, options?.signal);
-      const { messagesHistory, messages } = splitHistory(context, model);
+      const request = splitHistory(context, model) as CompletionRequestPayload;
+      const cacheControl = markPromptCache(model, cfg, request, options);
 
-      let body: unknown = buildCompletionPostRequest(
-        cfg,
-        { messagesHistory: messagesHistory as any, messages: messages as any },
-        false,
-      );
+      let body: unknown = buildCompletionPostRequest(cfg, request, false);
       const nextBody = await options?.onPayload?.(body, model);
       if (nextBody !== undefined) body = nextBody;
 
@@ -215,10 +214,14 @@ export function streamNonStreaming(
       }
 
       // ----- reasoning content ------------------------------------------
-      const reasoningTexts = getReasoningContent(response);
-      if (reasoningTexts && reasoningTexts.length > 0) {
-        for (const rc of reasoningTexts) {
-          const block: ThinkingContent = { type: "thinking", thinking: rc };
+      const reasoning = getReasoningContent(response);
+      if (reasoning && reasoning.length > 0) {
+        for (const { content: rc = "", signature } of reasoning) {
+          const block: ThinkingContent = {
+            type: "thinking",
+            thinking: rc,
+            ...(signature ? { thinkingSignature: signature } : {}),
+          };
           output.content.push(block);
           const idx = output.content.length - 1;
           stream.push({ type: "thinking_start", contentIndex: idx, partial: { ...output } });
@@ -269,19 +272,7 @@ export function streamNonStreaming(
 
       // ----- usage + cost -----------------------------------------------
       const usage = getTokenUsage(response);
-      if (usage) {
-        const cached = usage.prompt_tokens_details?.cached_tokens ?? 0;
-        const cacheCreation = usage.prompt_tokens_details?.cache_creation_tokens ?? 0;
-        output.usage.input = Math.max(0, (usage.prompt_tokens ?? 0) - cached);
-        output.usage.output = usage.completion_tokens ?? 0;
-        output.usage.cacheRead = cached;
-        output.usage.cacheWrite = cacheCreation;
-        output.usage.totalTokens =
-          output.usage.input +
-          output.usage.output +
-          output.usage.cacheRead +
-          output.usage.cacheWrite;
-      }
+      if (usage) Object.assign(output.usage, completionUsage(model, usage, cacheControl));
       calculateCost(model, output.usage);
 
       // ----- finish + done ---------------------------------------------

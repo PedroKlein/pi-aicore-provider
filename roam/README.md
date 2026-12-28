@@ -19,5 +19,7 @@ Make one provider per resource group or tenant, each in the place whose sessions
   shares it among requests; a session only ever gets that token.
 - **Models.** Settings lists them with when they were last read, and **Refresh models** reads them again. They are read
   again every 6 hours while the provider is in use.
+- **Prompt caching.** Claude prompts are cached, for 5 minutes or for an hour as the provider's settings say. Other
+  models cache by themselves.
 - **Sign in again** replaces the key or moves the provider to another resource group. When AI Core refuses the key, the
   status line says so.
