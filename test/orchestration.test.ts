@@ -1,4 +1,4 @@
-// Tests for src/orchestration.ts — request body construction and
+// Tests for roam/core/orchestration.ts — request body construction and
 // embedded-error detection (the empty-reply bug on gpt-5.5:high).
 
 import assert from "node:assert/strict";
@@ -23,7 +23,7 @@ import {
   type CompletionPostResponse,
   type CompletionPostResponseStreaming,
   type OrchestrationModuleConfig,
-} from "../src/orchestration.ts";
+} from "../roam/core/orchestration.ts";
 
 const CFG: OrchestrationModuleConfig = {
   promptTemplating: {
@@ -225,7 +225,7 @@ describe("extractChunkError / extractResponseError", () => {
 // Design: this is an ALLOW-LIST guard, not a deny-list. It asserts the module
 // set is exactly {prompt_templating}, so it trips on any new module regardless
 // of name (no string deny-list to drift). The expected set is intentionally
-// hard-coded HERE, independent of src/orchestration.ts — importing it would let
+// hard-coded HERE, independent of roam/core/orchestration.ts — importing it would let
 // a src change silently update the expectation and defeat the tripwire.
 
 describe("orchestration module guard (Responses reconciliation tripwire)", () => {

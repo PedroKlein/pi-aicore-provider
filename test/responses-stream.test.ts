@@ -1,4 +1,4 @@
-// Tests for src/responses-stream.ts — the Responses API streamer adapter.
+// Tests for roam/core/responses-stream.ts — the Responses API streamer adapter.
 //
 // Drives the real SSE parsing (sseJsonIterator) + pi-ai's processResponsesStream
 // over a live-captured SSE fixture, via an injected fake client. No network.
@@ -14,14 +14,14 @@ import type {
   ThinkingContent,
   ToolCall,
 } from "@earendil-works/pi-ai";
-import { sseJsonIterator } from "../src/http.ts";
-import { SAP_AI_CORE_API, PROVIDER_ID } from "../src/mapping.ts";
-import { REASONING_LEVEL_MAP } from "../src/reasoning.ts";
+import { sseJsonIterator } from "../roam/core/http.ts";
+import { SAP_AI_CORE_API, PROVIDER_ID } from "../roam/core/mapping.ts";
+import { REASONING_LEVEL_MAP } from "../roam/core/reasoning.ts";
 import {
   buildResponsesParams,
   streamResponsesWith,
   type ResponsesStreamClient,
-} from "../src/responses-stream.ts";
+} from "../roam/core/responses-stream.ts";
 
 const SSE_TEXT = readFileSync(new URL("./fixtures/responses-sse.txt", import.meta.url), "utf8");
 

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "SAP AI Core provider extension for pi \u2014 dynamic model discovery via orchestration.",
   "type": "module",
+  "workspaces": [
+    "roam"
+  ],
   "pi": {
     "extensions": [
       "./src/pi.ts"

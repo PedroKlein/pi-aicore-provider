@@ -5,10 +5,10 @@
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import type { CredentialFlow, CredentialInteraction } from "@earendil-works/pi-roam/v1/server/auth";
-import { parsePastedKey } from "../../src/auth.ts";
-import { type BtpServiceKey, parseServiceKey, readPiEnv, redactSecret } from "../../src/config.ts";
-import { AiCoreClient, TokenProvider } from "../../src/http.ts";
 import { AiCoreProvider } from "../contract.ts";
+import { parsePastedKey } from "../core/auth.ts";
+import { type BtpServiceKey, parseServiceKey, readPiEnv, redactSecret } from "../core/config.ts";
+import { AiCoreClient, TokenProvider } from "../core/http.ts";
 import { messages } from "../messages.ts";
 
 /** The flow's one method. */

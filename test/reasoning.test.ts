@@ -1,16 +1,16 @@
-// Tests for src/reasoning.ts + integration with buildOrchestrationConfig.
+// Tests for roam/core/reasoning.ts + integration with buildOrchestrationConfig.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Model } from "@earendil-works/pi-ai";
-import { SAP_AI_CORE_API } from "../src/mapping.ts";
-import { buildOrchestrationConfig } from "../src/non-stream.ts";
+import { SAP_AI_CORE_API } from "../roam/core/mapping.ts";
+import { buildOrchestrationConfig } from "../roam/core/non-stream.ts";
 import {
   REASONING_LEVEL_MAP,
   REASONING_MAX_TOKENS_FLOOR,
   buildReasoningParams,
   toReasoningEffort,
-} from "../src/reasoning.ts";
+} from "../roam/core/reasoning.ts";
 
 const TEST_MODEL: Model<typeof SAP_AI_CORE_API> = {
   id: "claude-4.5-sonnet",

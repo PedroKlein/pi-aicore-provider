@@ -6,8 +6,8 @@ import {
   type Model,
   type SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
-import { PROVIDER_ID, SAP_AI_CORE_API } from "../src/mapping.ts";
-import { sapAiCoreStreams } from "../src/stream.ts";
+import { PROVIDER_ID, SAP_AI_CORE_API } from "../roam/core/mapping.ts";
+import { sapAiCoreStreams } from "../roam/core/stream.ts";
 
 const API_KEY = JSON.stringify({
   clientid: "client",

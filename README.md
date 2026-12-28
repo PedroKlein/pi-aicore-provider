@@ -292,6 +292,14 @@ npm run roam:check
 npm run roam:test
 ```
 
+`roam/` works on its own: it has the code it shares with the extensions in
+`roam/core/`, and a `package.json` and lock file of its own. After changing its
+dependencies, renew that lock file too:
+
+```bash
+npm install --prefix roam --workspaces=false --package-lock-only
+```
+
 ## License
 
 [MIT](./LICENSE)

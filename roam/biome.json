@@ -1,5 +1,5 @@
 {
 	"root": true,
 	"extends": ["@earendil-works/pi-roam/biome.plugin.json"],
-	"files": { "includes": ["**", "!**/node_modules"] }
+	"files": { "includes": ["**", "!**/node_modules", "!core"] }
 }

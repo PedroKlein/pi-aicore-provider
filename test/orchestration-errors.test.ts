@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { normalizeContext, type Model } from "@earendil-works/pi-ai";
-import { PROVIDER_ID, SAP_AI_CORE_API } from "../src/mapping.ts";
-import { sapAiCoreStreams } from "../src/stream.ts";
+import { PROVIDER_ID, SAP_AI_CORE_API } from "../roam/core/mapping.ts";
+import { sapAiCoreStreams } from "../roam/core/stream.ts";
 
 const MODEL: Model<typeof SAP_AI_CORE_API> = {
   id: "example-model",

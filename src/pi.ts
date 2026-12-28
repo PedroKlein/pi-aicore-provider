@@ -16,21 +16,21 @@ import {
   createProvider,
 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createSapAiCoreAuth } from "./auth.ts";
+import { createSapAiCoreAuth } from "../roam/core/auth.ts";
 import {
   type BtpServiceKey,
   parseServiceKey,
   resolveResourceGroup,
-} from "./config.ts";
+} from "../roam/core/config.ts";
 import {
   discoverModels,
   filterUsableModels,
   shouldForceRefresh,
-} from "./discovery.ts";
-import { maybeNormalizeOverflowMessage } from "./errors.ts";
-import { log } from "./log.ts";
-import { PROVIDER_ID, SAP_AI_CORE_API, toPiModels } from "./mapping.ts";
-import { sapAiCoreStreams } from "./stream.ts";
+} from "../roam/core/discovery.ts";
+import { maybeNormalizeOverflowMessage } from "../roam/core/errors.ts";
+import { log } from "../roam/core/log.ts";
+import { PROVIDER_ID, SAP_AI_CORE_API, toPiModels } from "../roam/core/mapping.ts";
+import { sapAiCoreStreams } from "../roam/core/stream.ts";
 
 /**
  * Turn a stored ApiKeyCredential (or the ambient env) into a
@@ -38,7 +38,7 @@ import { sapAiCoreStreams } from "./stream.ts";
  */
 function loadServiceKeyFromContext(
   credential: Credential | undefined,
-): { key: import("./config.ts").BtpServiceKey; source: string } | undefined {
+): { key: import("../roam/core/config.ts").BtpServiceKey; source: string } | undefined {
   if (credential?.type === "api_key" && credential.key) {
     try {
       return { key: parseServiceKey(credential.key), source: "credential" };

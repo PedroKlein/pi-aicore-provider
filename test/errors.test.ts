@@ -1,9 +1,9 @@
-// Tests for src/errors.ts.
+// Tests for roam/core/errors.ts.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { classifyError, maybeNormalizeOverflowMessage } from "../src/errors.ts";
+import { classifyError, maybeNormalizeOverflowMessage } from "../roam/core/errors.ts";
 
 function errMsg(errorMessage: string, provider = "sap-ai-core"): AssistantMessage {
   return {

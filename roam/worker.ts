@@ -4,9 +4,9 @@ import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { createProvider } from "@earendil-works/pi-roam/v1/worker";
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
-import { PROVIDER_ID, SAP_AI_CORE_API } from "../src/mapping.ts";
-import { sapAiCoreStreams } from "../src/stream.ts";
 import { AiCoreProvider } from "./contract.ts";
+import { PROVIDER_ID, SAP_AI_CORE_API } from "./core/mapping.ts";
+import { sapAiCoreStreams } from "./core/stream.ts";
 
 export default defineFacet((_host, self) => {
 	thingHarness(self, AiCoreProvider);

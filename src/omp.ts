@@ -15,15 +15,15 @@ import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import {
   type BtpServiceKey,
   parseServiceKey,
-} from "./config.ts";
+} from "../roam/core/config.ts";
 import {
   discoverModels,
   filterUsableModels,
   shouldForceRefresh,
-} from "./discovery.ts";
-import { log } from "./log.ts";
-import { PROVIDER_ID, SAP_AI_CORE_API, toPiModels } from "./mapping.ts";
-import { sapAiCoreStreams } from "./stream.ts";
+} from "../roam/core/discovery.ts";
+import { log } from "../roam/core/log.ts";
+import { PROVIDER_ID, SAP_AI_CORE_API, toPiModels } from "../roam/core/mapping.ts";
+import { sapAiCoreStreams } from "../roam/core/stream.ts";
 
 const GATEWAY_REGISTER_TRANSPORT_EVENT = "pi-gateway:register-transport";
 const GATEWAY_REQUEST_TRANSPORTS_EVENT = "pi-gateway:request-transports";

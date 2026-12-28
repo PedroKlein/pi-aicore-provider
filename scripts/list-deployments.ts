@@ -2,8 +2,8 @@
 // per OpenAI model, we can route those requests to /v1/responses directly.
 
 import { readFileSync } from "node:fs";
-import { AiCoreClient } from "../src/http.ts";
-import { parseServiceKey } from "../src/config.ts";
+import { AiCoreClient } from "../roam/core/http.ts";
+import { parseServiceKey } from "../roam/core/config.ts";
 
 const raw = readFileSync(
   process.env.PI_SAP_AICORE_KEY_FILE ??

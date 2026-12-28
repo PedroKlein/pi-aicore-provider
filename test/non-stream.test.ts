@@ -1,16 +1,16 @@
-// Tests for src/non-stream.ts pure helpers. Full request/response tests
+// Tests for roam/core/non-stream.ts pure helpers. Full request/response tests
 // with mocked HTTP land in M4.3 (msw scaffolding is M4.2).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Type } from "typebox";
 import type { Context, Model, Tool } from "@earendil-works/pi-ai";
-import { SAP_AI_CORE_API, toPiModels } from "../src/mapping.ts";
+import { SAP_AI_CORE_API, toPiModels } from "../roam/core/mapping.ts";
 import {
   buildOrchestrationConfig,
   toOrchestrationTools,
-} from "../src/non-stream.ts";
-import type { AiModelBaseData } from "../src/discovery.ts";
+} from "../roam/core/non-stream.ts";
+import type { AiModelBaseData } from "../roam/core/discovery.ts";
 
 const TEST_MODEL: Model<typeof SAP_AI_CORE_API> = {
   id: "claude-4.5-sonnet",

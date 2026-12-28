@@ -35,11 +35,11 @@ import {
 import { saveSignInCredential } from "@earendil-works/pi-roam/v1/server/auth";
 import { ModelRows, modelInfo, modelRows } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { type BtpServiceKey, parseServiceKey, redactSecret } from "../../src/config.ts";
-import { discoverModels, filterUsableModels } from "../../src/discovery.ts";
-import { AiCoreClient, TokenProvider } from "../../src/http.ts";
-import { toPiModels } from "../../src/mapping.ts";
 import { Account, AiCoreProvider } from "../contract.ts";
+import { type BtpServiceKey, parseServiceKey, redactSecret } from "../core/config.ts";
+import { discoverModels, filterUsableModels } from "../core/discovery.ts";
+import { AiCoreClient, TokenProvider } from "../core/http.ts";
+import { toPiModels } from "../core/mapping.ts";
 import { messages } from "../messages.ts";
 import { aicorePlugin } from "../plugin.ts";
 import { RESOURCE_GROUP_ENV } from "./flow.ts";

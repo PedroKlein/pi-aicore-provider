@@ -1,4 +1,4 @@
-// Tests for src/config.ts using node:test (built-in, no vitest dep needed).
+// Tests for roam/core/config.ts using node:test (built-in, no vitest dep needed).
 // Run: pnpm test  →  node --test --experimental-strip-types test/**/*.test.ts
 
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ import {
   loadFromLegacyEnv,
   resolveServiceKey,
   resolveResourceGroup,
-} from "../src/config.ts";
+} from "../roam/core/config.ts";
 
 /** The exact BTP service-key blob from the user's plan example. */
 const USER_KEY_BLOB = {
@@ -280,7 +280,7 @@ describe("redactSecret", () => {
   // Placeholder — real redaction tests live below in the log/error paths.
   it("exists", () => {
     // Import lazily to keep this block self-contained.
-    return import("../src/config.ts").then((m) => {
+    return import("../roam/core/config.ts").then((m) => {
       assert.equal(typeof m.redactSecret, "function");
     });
   });

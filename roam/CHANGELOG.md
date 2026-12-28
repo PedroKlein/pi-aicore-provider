@@ -5,6 +5,7 @@
 - Claude prompts are cached, for as long as the prompt cache setting says.
 - Signing in takes only service keys for SAP's own hosts.
 - `PI_SAP_AICORE_PASTE_ONLY=1` stops a server from reading a service key from a file path.
+- The plugin's folder works on its own, without the rest of the repository.
 
 ## [0.1.0]
 

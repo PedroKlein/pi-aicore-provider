@@ -1,4 +1,4 @@
-// Tests for src/discovery.ts using node:test. Fetch is injected — msw lands
+// Tests for roam/core/discovery.ts using node:test. Fetch is injected — msw lands
 // in M4.2. A live-tenant capture will replace the fixture during M2.5 smoke.
 
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ import {
   type AiModelBaseData,
   type DeploymentResource,
   type FetchOrchestrationModelsFn,
-} from "../src/discovery.ts";
+} from "../roam/core/discovery.ts";
 
 const FIXTURE = JSON.parse(
   readFileSync(new URL("./fixtures/scenario-query-models.json", import.meta.url), "utf8"),
