@@ -50,11 +50,51 @@ describe("parseApiCost", () => {
     const cost = parseApiCost([
       { inputCost: "0.001" },
       { outputCost: "0.003" },
-      { cacheReadCost: "0.0001" },
-      { cacheWriteCost: "0.00125" },
+      { inputCacheReadCost: "0.0001" },
+      { inputCacheWriteCost: "0.00125" },
     ]);
     assert.equal(cost!.cacheRead, 0.1);
     assert.equal(cost!.cacheWrite, 1.25);
+  });
+
+  const upTo = { tier: "1", tierDescription: "Less than or equals to 272k tokens per request" };
+  const above = { tier: "2", tierDescription: "Greater than 272k tokens per request" };
+  const tiered = {
+    input: 1,
+    output: 4,
+    cacheRead: 0,
+    cacheWrite: 0,
+    tiers: [{ inputTokensAbove: 272_000, input: 2, output: 6, cacheRead: 0, cacheWrite: 0 }],
+  };
+
+  it("keeps the price of each tier", () => {
+    const cost = parseApiCost([
+      { inputCost: "0.001", ...upTo },
+      { outputCost: "0.004", ...upTo },
+      { inputCost: "0.002", ...above },
+      { outputCost: "0.006", ...above },
+    ]);
+    assert.deepEqual(cost, tiered);
+  });
+
+  it("reads tiers listed price by price", () => {
+    const cost = parseApiCost([
+      { inputCost: "0.001", ...upTo },
+      { inputCost: "0.002", ...above },
+      { outputCost: "0.004", ...upTo },
+      { outputCost: "0.006", ...above },
+    ]);
+    assert.deepEqual(cost, tiered);
+  });
+
+  it("uses the first price when a tier's limit can't be read", () => {
+    const cost = parseApiCost([
+      { inputCost: "0.001", tier: "1" },
+      { outputCost: "0.004", tier: "1" },
+      { inputCost: "0.002", tier: "2" },
+      { outputCost: "0.006", tier: "2" },
+    ]);
+    assert.deepEqual(cost, { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 });
   });
 });
 
