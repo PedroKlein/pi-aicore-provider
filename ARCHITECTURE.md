@@ -114,7 +114,7 @@ lag behind the catalog. Everything else stays on orchestration.
 | `contextLength`                             | `contextWindow`; `maxTokens = min(16K, max(1K, ctxWindow/4))` |
 | `inputTypes` (`text`, `image`, `vision`)    | `input: ("text"|"image")[]` |
 | `capabilities` / `orchestrationCapabilities` containing `reasoning`/`thinking`/`extended-thinking`/`chain-of-thought` | `reasoning: true` and `thinkingLevelMap: REASONING_LEVEL_MAP` — **except** OpenAI models, which get this only when a foundation deployment exists (else `reasoning: false`) |
-| `cost: [{inputCost}, {outputCost}, ...]`    | `cost.{input,output,cacheRead,cacheWrite}` = value × 1000 |
+| `cost: [{inputCost}, {outputCost}, {inputCacheReadCost}, {inputCacheWriteCost}]` | `cost.{input,output,cacheRead,cacheWrite}` = value × 1000; entries whose `tierDescription` says "Greater than Nk tokens" go to `cost.tiers` |
 | `deprecated && retirementDate < now`        | dropped (retired) |
 | `deprecated && retirementDate ≥ now`        | kept, `name` gains ` (deprecated)`, `suggestedReplacements` inlined |
 | `streamingSupported === false`              | routed to non-streaming path |
