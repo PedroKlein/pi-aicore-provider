@@ -11,6 +11,9 @@ from AI Core, so new models show up without an update.
 3. Pick the resource group. Only one with a running orchestration deployment is taken.
 4. Choose **Make**. The models reach every session in that place and below it.
 
+The key must be for SAP's own hosts: `*.authentication.<region>.hana.ondemand.com` to sign in and
+`api.ai.*.hana.ondemand.com` for the AI API. Any other address is refused.
+
 Make one provider per resource group or tenant, each in the place whose sessions should use it.
 
 ## What it does
@@ -23,3 +26,8 @@ Make one provider per resource group or tenant, each in the place whose sessions
   models cache by themselves.
 - **Sign in again** replaces the key or moves the provider to another resource group. When AI Core refuses the key, the
   status line says so.
+
+## On a server for a team
+
+Anyone who may add a provider can also give the path of a key file, and the server reads it with its own rights. Start the
+server with `PI_SAP_AICORE_PASTE_ONLY=1` to turn that off: people then have to paste the key.
