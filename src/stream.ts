@@ -27,11 +27,13 @@ import { explainOrchestrationError } from "./errors.ts";
 import { log } from "./log.ts";
 import { SAP_AI_CORE_API, type SapAiCoreModel } from "./mapping.ts";
 import { splitHistory } from "./messages.ts";
+import { completionUsage, markPromptCache } from "./prompt-cache.ts";
 import { buildOrchestrationConfig, streamNonStreaming } from "./non-stream.ts";
 import { streamResponses } from "./responses-stream.ts";
 import {
   buildCompletionPostRequest,
   completionPath,
+  type CompletionRequestPayload,
   type CompletionPostResponseStreaming,
   extractChunkError,
   getChunkFinishReason,
@@ -138,13 +140,10 @@ function streamStreaming(
 
       const cfg = buildOrchestrationConfig(model, context, options);
       const deploymentId = await client.resolveOrchestrationDeploymentId(rg, options?.signal);
-      const { messagesHistory, messages } = splitHistory(context, model);
+      const request = splitHistory(context, model) as CompletionRequestPayload;
+      const cacheControl = markPromptCache(model, cfg, request, options);
 
-      let body: unknown = buildCompletionPostRequest(
-        cfg,
-        { messagesHistory: messagesHistory as any, messages: messages as any },
-        true,
-      );
+      let body: unknown = buildCompletionPostRequest(cfg, request, true);
       const nextBody = await options?.onPayload?.(body, model);
       if (nextBody !== undefined) body = nextBody;
 
@@ -330,19 +329,7 @@ function streamStreaming(
 
       // Usage + cost + finish.
       const usage = latchedUsage;
-      if (usage) {
-        const cached = usage.prompt_tokens_details?.cached_tokens ?? 0;
-        const cacheCreation = usage.prompt_tokens_details?.cache_creation_tokens ?? 0;
-        output.usage.input = Math.max(0, (usage.prompt_tokens ?? 0) - cached);
-        output.usage.output = usage.completion_tokens ?? 0;
-        output.usage.cacheRead = cached;
-        output.usage.cacheWrite = cacheCreation;
-        output.usage.totalTokens =
-          output.usage.input +
-          output.usage.output +
-          output.usage.cacheRead +
-          output.usage.cacheWrite;
-      }
+      if (usage) Object.assign(output.usage, completionUsage(model, usage, cacheControl));
       calculateCost(model, output.usage);
 
       output.responseId = latchedRequestId ?? undefined;

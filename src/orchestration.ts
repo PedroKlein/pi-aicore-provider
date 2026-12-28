@@ -12,6 +12,12 @@
 
 // ---------- request-side types ------------------------------------------
 
+/** Ends a cached prompt prefix at the block or tool that carries it. */
+export interface CacheControl {
+  type: "ephemeral";
+  ttl?: "5m" | "1h";
+}
+
 /** ChatCompletionTool[] — same shape as OpenAI-style function calling. */
 export interface OrchestrationTool {
   type: "function";
@@ -20,6 +26,7 @@ export interface OrchestrationTool {
     description?: string;
     parameters?: unknown; // JSON schema
   };
+  cache_control?: CacheControl;
 }
 
 /** One entry in a prompt template — role-tagged content. */

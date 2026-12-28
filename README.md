@@ -111,6 +111,17 @@ OpenAI reasoning models need a running `foundation-models` deployment in the
 resource group. Without one, the provider lists the model without thinking
 levels.
 
+### Keep prompts cached for longer
+
+Claude prompts are cached for 5 minutes. To cache them for an hour instead:
+
+```bash
+PI_CACHE_RETENTION=long pi --model sap-ai-core/claude-4.5-sonnet
+```
+
+An hour-long cache costs more to write, so it only pays off when you often pause
+for more than 5 minutes. In Pi Roam, set this in the provider's settings.
+
 ### Refresh the model list
 
 The provider caches discovery results for 24 hours. To fetch them again:
@@ -201,6 +212,7 @@ A service key must contain `clientid`, `clientsecret`, `url`, and
 | `PI_SAP_AICORE_RESOURCE_GROUP` | Resource group for credentials not saved by `/login`. Default: `default`. |
 | `PI_SAP_AICORE_KEY_FILE` | Service-key file to read instead of `~/.config/sap/ai-core`. |
 | `PI_SAP_AICORE_REFRESH` | `1`, `true`, or `yes` skips the model cache. |
+| `PI_CACHE_RETENTION` | `long` caches Claude prompts for an hour instead of 5 minutes. |
 | `PI_SAP_AICORE_DEBUG_LOG` | File that receives timestamped provider log lines. |
 
 ### Model routing
@@ -209,6 +221,14 @@ A service key must contain `clientid`, `clientsecret`, `url`, and
 |---|---|
 | OpenAI reasoning model with a running `foundation-models` deployment | OpenAI Responses API on that deployment |
 | Every other model | AI Core orchestration |
+
+### Prompt caching
+
+| Models | Caching |
+|---|---|
+| Claude | The provider marks the system prompt, the tools and the newest message, so each request reads the earlier conversation from cache. |
+| Claude 3 and 4 | Same, but always for 5 minutes. |
+| Every other model | Whatever the model does by itself. The provider sends no markers. |
 
 ### Model cache
 
