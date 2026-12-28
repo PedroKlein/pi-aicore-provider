@@ -214,10 +214,14 @@ export function streamNonStreaming(
       }
 
       // ----- reasoning content ------------------------------------------
-      const reasoningTexts = getReasoningContent(response);
-      if (reasoningTexts && reasoningTexts.length > 0) {
-        for (const rc of reasoningTexts) {
-          const block: ThinkingContent = { type: "thinking", thinking: rc };
+      const reasoning = getReasoningContent(response);
+      if (reasoning && reasoning.length > 0) {
+        for (const { content: rc = "", signature } of reasoning) {
+          const block: ThinkingContent = {
+            type: "thinking",
+            thinking: rc,
+            ...(signature ? { thinkingSignature: signature } : {}),
+          };
           output.content.push(block);
           const idx = output.content.length - 1;
           stream.push({ type: "thinking_start", contentIndex: idx, partial: { ...output } });

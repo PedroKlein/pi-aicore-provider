@@ -189,7 +189,7 @@ function streamStreaming(
         // --- reasoning delta ---
         const reasoningDeltas = getDeltaReasoningContent(chunk);
         if (reasoningDeltas && reasoningDeltas.length > 0) {
-          const delta = reasoningDeltas.join("");
+          const delta = reasoningDeltas.map((block) => block.content ?? "").join("");
           if (delta.length > 0) {
             if (thinkingIndex === undefined) {
               const block: ThinkingContent = { type: "thinking", thinking: "" };
@@ -204,6 +204,11 @@ function streamStreaming(
               delta,
               partial: { ...output },
             });
+          }
+          const signature = reasoningDeltas.map((block) => block.signature ?? "").join("");
+          if (signature && thinkingIndex !== undefined) {
+            const block = output.content[thinkingIndex] as ThinkingContent;
+            block.thinkingSignature = (block.thinkingSignature ?? "") + signature;
           }
         }
 

@@ -123,6 +123,12 @@ export function buildCompletionPostRequest(
 
 // ---------- response-side types + helpers -------------------------------
 
+/** Claude signs its thinking; a replay without the signature reads less of the prompt from cache. */
+export interface ReasoningBlock {
+  content?: string;
+  signature?: string;
+}
+
 /** LlmChoice shape from the completion response. */
 export interface OrchestrationChoice {
   index?: number;
@@ -135,7 +141,7 @@ export interface OrchestrationChoice {
       type?: "function";
       function: { name: string; arguments: string };
     }>;
-    reasoning_content?: Array<{ content?: string }>;
+    reasoning_content?: ReasoningBlock[];
   };
   // Streaming chunk delta lives on `.delta`, same field shapes.
   delta?: OrchestrationChoice["message"] & {
@@ -201,9 +207,8 @@ export function getContent(resp: CompletionPostResponse, i = 0): string | undefi
 export function getReasoningContent(
   resp: CompletionPostResponse,
   i = 0,
-): string[] | undefined {
-  const blocks = firstChoice(resp, i)?.message?.reasoning_content;
-  return blocks?.map((b) => b.content ?? "");
+): ReasoningBlock[] | undefined {
+  return firstChoice(resp, i)?.message?.reasoning_content;
 }
 
 export function getToolCalls(
@@ -252,9 +257,8 @@ export function getDeltaContent(
 export function getDeltaReasoningContent(
   chunk: CompletionPostResponseStreaming,
   i = 0,
-): string[] | undefined {
-  const blocks = chunkChoice(chunk, i)?.delta?.reasoning_content;
-  return blocks?.map((b) => b.content ?? "");
+): ReasoningBlock[] | undefined {
+  return chunkChoice(chunk, i)?.delta?.reasoning_content;
 }
 
 export function getDeltaToolCalls(

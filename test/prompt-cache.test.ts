@@ -70,6 +70,7 @@ async function send(
   context: Context = CONTEXT,
   options: SimpleStreamOptions = {},
   usage: Record<string, unknown> = { prompt_tokens: 1, completion_tokens: 1 },
+  reasoning: { content: string; signature: string }[] = [],
 ) {
   let body: any;
   mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -82,15 +83,21 @@ async function send(
     }
     body = JSON.parse(String(init?.body));
     const message = { role: "assistant", content: "ok" };
+    const choices = (key: string, value: object) => [{ index: 0, [key]: value }];
     if (!body.config.stream) {
       return Response.json({
-        final_result: { choices: [{ index: 0, finish_reason: "stop", message }], usage },
+        final_result: {
+          choices: choices("message", { ...message, reasoning_content: reasoning }),
+          usage,
+        },
       });
     }
-    const chunk = {
-      final_result: { choices: [{ index: 0, finish_reason: "stop", delta: message }], usage },
-    };
-    return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+    const deltas = [...reasoning.map((block) => ({ reasoning_content: [block] })), message];
+    const chunks = deltas.map((delta) => ({
+      final_result: { choices: choices("delta", delta), usage },
+    }));
+    const lines = [...chunks.map((chunk) => JSON.stringify(chunk)), "[DONE]"];
+    return new Response(lines.map((line) => `data: ${line}\n\n`).join(""), {
       headers: { "content-type": "text/event-stream" },
     });
   });
@@ -224,4 +231,30 @@ describe("Claude prompt caching", () => {
     assert.equal(result.usage.cacheRead, 800);
     assert.equal(result.usage.totalTokens, 1040);
   });
+
+  for (const [streaming, reasoning] of [
+    [true, [
+      { content: "let me ", signature: "" },
+      { content: "think", signature: "" },
+      { content: "", signature: "signed" },
+    ]],
+    [false, [{ content: "let me think", signature: "signed" }]],
+  ] as const) {
+    it(`replays Claude's thinking with its signature (streaming: ${streaming})`, async () => {
+      const target = model(CLAUDE, streaming);
+      const { result } = await send(target, CONTEXT, {}, undefined, [...reasoning]);
+      const { messages } = await send(target, {
+        ...CONTEXT,
+        messages: [
+          ...CONTEXT.messages,
+          JSON.parse(JSON.stringify(result)),
+          { role: "user", content: "next", timestamp: 2 },
+        ],
+      });
+      const assistant = messages.find((message) => message.role === "assistant");
+      assert.deepEqual(assistant.reasoning_content, [
+        { content: "let me think", signature: "signed" },
+      ]);
+    });
+  }
 });

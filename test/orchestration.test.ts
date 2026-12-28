@@ -123,7 +123,7 @@ describe("response accessors (non-stream)", () => {
 
   it("getContent / getReasoningContent / getToolCalls / getFinishReason / getRequestId / getTokenUsage", () => {
     assert.equal(getContent(resp), "hello");
-    assert.deepEqual(getReasoningContent(resp), ["thought"]);
+    assert.deepEqual(getReasoningContent(resp), [{ content: "thought" }]);
     assert.deepEqual(getToolCalls(resp), [
       { id: "call_1", function: { name: "bash", arguments: "{}" } },
     ]);
@@ -151,7 +151,7 @@ describe("streaming chunk accessors", () => {
       },
     };
     assert.equal(getDeltaContent(chunk), "he");
-    assert.deepEqual(getDeltaReasoningContent(chunk), ["th"]);
+    assert.deepEqual(getDeltaReasoningContent(chunk), [{ content: "th" }]);
     assert.equal(getDeltaToolCalls(chunk)?.[0]?.id, "c");
   });
 
