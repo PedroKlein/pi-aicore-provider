@@ -213,6 +213,7 @@ A service key must contain `clientid`, `clientsecret`, `url`, and
 | `PI_SAP_AICORE_KEY_FILE` | Service-key file to read instead of `~/.config/sap/ai-core`. |
 | `PI_SAP_AICORE_REFRESH` | `1`, `true`, or `yes` skips the model cache. |
 | `PI_CACHE_RETENTION` | `long` caches Claude prompts for an hour instead of 5 minutes. |
+| `PI_SAP_AICORE_PASTE_ONLY` | Pi Roam only: `1` refuses a file path at sign-in, for a server people share. |
 | `PI_SAP_AICORE_DEBUG_LOG` | File that receives timestamped provider log lines. |
 
 ### Model routing
@@ -290,9 +291,6 @@ npm run roam:link
 npm run roam:check
 npm run roam:test
 ```
-
-`node roam/test/fake-aicore.ts` starts a fake AI Core and writes a service key
-for it to `/tmp/fake-aicore-key.json`, for trying the plugin in a throwaway Pi.
 
 ## License
 

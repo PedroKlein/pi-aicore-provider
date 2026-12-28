@@ -219,6 +219,7 @@ export const PI_ENV_VARS = Object.freeze([
   "PI_SAP_AICORE_RESOURCE_GROUP",
   "PI_SAP_AICORE_KEY_FILE",
   "PI_SAP_AICORE_REFRESH",
+  "PI_SAP_AICORE_PASTE_ONLY",
 ] as const);
 
 export function readPiEnv(name: (typeof PI_ENV_VARS)[number], env: NodeJS.ProcessEnv = process.env): string | undefined {

@@ -1,12 +1,12 @@
-// The sign-in flow (`aiCoreFlow`): a service key (pasted, or the path of a file on this Pi's machine), checked against
-// AI Core, then one of the tenant's resource groups that runs orchestration. Answers pi-ai's API key credential, the
-// key's JSON with the group in its `env`, as the CLI's `/login sap-ai-core` stores it.
+// The sign-in flow (`aiCoreFlow`): a service key (pasted, or the path of a file on this Pi's machine) for SAP's own
+// hosts, checked against AI Core, then one of the tenant's resource groups that runs orchestration. Answers pi-ai's API
+// key credential, the key's JSON with the group in its `env`, as the CLI's `/login sap-ai-core` stores it.
 
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import type { CredentialFlow, CredentialInteraction } from "@earendil-works/pi-roam/v1/server/auth";
 import { parsePastedKey } from "../../src/auth.ts";
-import { type BtpServiceKey, redactSecret } from "../../src/config.ts";
+import { type BtpServiceKey, parseServiceKey, readPiEnv, redactSecret } from "../../src/config.ts";
 import { AiCoreClient, TokenProvider } from "../../src/http.ts";
 import { AiCoreProvider } from "../contract.ts";
 import { messages } from "../messages.ts";
@@ -19,6 +19,12 @@ const TRIES = 3;
 
 /** The resource group env name the provider's requests read, as the CLI's credential has it. */
 export const RESOURCE_GROUP_ENV = "PI_SAP_AICORE_RESOURCE_GROUP";
+
+/** Where a service key signs in: a tenant's `authentication` host. */
+const SIGN_IN_HOST = /^[a-z0-9-]+\.authentication\.[a-z0-9-]+\.hana\.ondemand\.com$/;
+
+/** AI Core's own hosts. Not all of `hana.ondemand.com`: SAP's customers run their apps there too. */
+const API_HOST = /^api\.ai\.([a-z0-9-]+\.)+hana\.ondemand\.com$/;
 
 /** The flow's sign-in, over `fetchImpl` (the network; a test's fake). */
 export function aiCoreFlow(fetchImpl: typeof fetch = fetch): CredentialFlow {
@@ -41,21 +47,37 @@ export function aiCoreFlow(fetchImpl: typeof fetch = fetch): CredentialFlow {
 	};
 }
 
-/** The service key the person gives: its JSON or the path of a file with it, asked again while it doesn't parse. */
+/** The service key the person gives, asked again while it doesn't parse or names a host that isn't SAP's. */
 async function askKey(interaction: CredentialInteraction): Promise<BtpServiceKey> {
+	const pasteOnly = Boolean(readPiEnv("PI_SAP_AICORE_PASTE_ONLY"));
 	for (let tried = 1; ; tried++) {
 		const answer = await interaction.prompt({
 			type: "secret",
-			message: "Service key JSON, or the path of a .json file with it on this Pi's machine",
-			placeholder: "~/.config/sap/ai-core/default.json",
+			...(pasteOnly
+				? { message: "Service key JSON" }
+				: {
+						message: "Service key JSON, or the path of a .json file with it on this Pi's machine",
+						placeholder: "~/.config/sap/ai-core/default.json",
+					}),
 		});
 		try {
-			return parsePastedKey(answer);
+			const key = pasteOnly ? parseServiceKey(answer) : parsePastedKey(answer);
+			checkHost(key.url, SIGN_IN_HOST);
+			checkHost(key.serviceurls.AI_API_URL, API_HOST);
+			return key;
 		} catch (error) {
 			const why = `That is not a service key: ${(error as Error).message}`;
 			if (tried >= TRIES) throw new Error(why);
 			interaction.notify({ type: "info", message: why });
 		}
+	}
+}
+
+/** Refuses `address` unless it is https on one of `hosts`. */
+function checkHost(address: string, hosts: RegExp): void {
+	const url = URL.parse(address);
+	if (url?.protocol !== "https:" || url.port !== "" || !hosts.test(url.hostname)) {
+		throw new Error(`${url?.host || address} is not an SAP AI Core address`);
 	}
 }
 

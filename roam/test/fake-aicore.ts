@@ -1,8 +1,6 @@
-// A fake SAP AI Core on a loopback port, for tests and a lab Pi: the OAuth token endpoint, resource groups,
+// A fake SAP AI Core on a loopback port, for tests: the OAuth token endpoint, resource groups,
 // deployments, the orchestration model list and a streaming completion that answers `answer`. Records every request.
-// Run it alone (`node roam/test/fake-aicore.ts`) to get a service key file for a lab Pi.
 
-import { writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -109,11 +107,4 @@ export async function startFakeAiCore(
 		seen,
 		close: () => new Promise((resolve) => server.close(() => resolve())),
 	};
-}
-
-if (import.meta.main) {
-	const fake = await startFakeAiCore();
-	const file = "/tmp/fake-aicore-key.json";
-	writeFileSync(file, JSON.stringify(fake.key));
-	process.stdout.write(`fake AI Core at ${fake.key.url}; service key in ${file}\n`);
 }
