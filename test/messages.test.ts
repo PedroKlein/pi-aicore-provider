@@ -1,4 +1,4 @@
-// Tests for src/messages.ts.
+// Tests for roam/core/messages.ts.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,7 +15,7 @@ import {
   sanitizeSurrogates,
   splitHistory,
   toOrchestrationChatMessage,
-} from "../src/messages.ts";
+} from "../roam/core/messages.ts";
 
 const now = 1_700_000_000_000;
 

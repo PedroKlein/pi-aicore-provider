@@ -6,10 +6,10 @@ import {
   type Context,
   type Model,
 } from "@earendil-works/pi-ai";
-import { PROVIDER_ID, SAP_AI_CORE_API } from "../src/mapping.ts";
-import type { ChatMessage } from "../src/messages.ts";
-import type { getDeltaToolCalls } from "../src/orchestration.ts";
-import { sapAiCoreStreams } from "../src/stream.ts";
+import { PROVIDER_ID, SAP_AI_CORE_API } from "../roam/core/mapping.ts";
+import type { ChatMessage } from "../roam/core/messages.ts";
+import type { getDeltaToolCalls } from "../roam/core/orchestration.ts";
+import { sapAiCoreStreams } from "../roam/core/stream.ts";
 
 const MODEL: Model<typeof SAP_AI_CORE_API> = {
   id: "gemini-4-neon",

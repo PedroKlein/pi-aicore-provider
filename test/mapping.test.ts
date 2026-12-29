@@ -1,10 +1,10 @@
-// Tests for src/mapping.ts.
+// Tests for roam/core/mapping.ts.
 
 import assert from "node:assert/strict";
 import { describe, it, beforeEach } from "node:test";
 import { readFileSync } from "node:fs";
-import { _resetWarnedForTests } from "../src/costs.ts";
-import type { AiModelBaseData } from "../src/discovery.ts";
+import { _resetWarnedForTests } from "../roam/core/costs.ts";
+import type { AiModelBaseData } from "../roam/core/discovery.ts";
 import {
   defaultMaxTokens,
   hasReasoning,
@@ -14,7 +14,7 @@ import {
   stripVendorPrefix,
   toPiInputTypes,
   toPiModels,
-} from "../src/mapping.ts";
+} from "../roam/core/mapping.ts";
 
 const FIXTURE = JSON.parse(
   readFileSync(new URL("./fixtures/scenario-query-models.json", import.meta.url), "utf8"),

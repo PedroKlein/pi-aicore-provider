@@ -211,7 +211,7 @@ export function redactSecret(input: string, key?: BtpServiceKey): string {
 
 // ------------------------------------------------------------------------
 // PI_SAP_AICORE_* env var registry — every read should go through here so
-// grep in src/ finds one canonical site.
+// grep in roam/core/ finds one canonical site.
 
 /** All PI_SAP_AICORE_* env vars this provider consults. */
 export const PI_ENV_VARS = Object.freeze([

@@ -8,10 +8,10 @@
 //     test/smoke/responses-live.ts [modelId]
 
 import { normalizeContext, type Context, type Model } from "@earendil-works/pi-ai";
-import type { BtpServiceKey } from "../../src/config.ts";
-import { discoverModels } from "../../src/discovery.ts";
-import { toPiModels, SAP_AI_CORE_API } from "../../src/mapping.ts";
-import { streamResponses } from "../../src/responses-stream.ts";
+import type { BtpServiceKey } from "../../roam/core/config.ts";
+import { discoverModels } from "../../roam/core/discovery.ts";
+import { toPiModels, SAP_AI_CORE_API } from "../../roam/core/mapping.ts";
+import { streamResponses } from "../../roam/core/responses-stream.ts";
 
 function keyFromEnv(): BtpServiceKey {
   const need = (k: string) => {

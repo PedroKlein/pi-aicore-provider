@@ -4,6 +4,9 @@ One-page tour of `pi-aicore-provider`. Complements [`README.md`](./README.md).
 
 ## Data flow
 
+`core/` is `roam/core/`: the code that the pi extension, the omp extension and the Pi Roam plugin share. It is in the
+plugin's folder so that the folder works on its own.
+
 ```
                   ┌───────────────────────────────────────┐
                   │  pi extension factory (src/index.ts)  │
@@ -14,14 +17,14 @@ One-page tour of `pi-aicore-provider`. Complements [`README.md`](./README.md).
         ▼                                                     ▼
 ┌──────────────────┐                             ┌───────────────────────┐
 │  discoverModels  │───(1)──▶ ScenarioApi        │  streamSimple /       │
-│  src/discovery   │         scenarioQueryModels │  stream (per turn)    │
-└──────────────────┘         (foundation-models) │  src/{stream,         │
+│ core/discovery   │         scenarioQueryModels │  stream (per turn)    │
+└──────────────────┘         (foundation-models) │  core/{stream,        │
         │                                         │       non-stream}.ts │
         │  (2) filter+map                         └───────────────────────┘
         ▼                                                     │
 ┌──────────────────┐                                          │
 │ toPiModels       │                                          ▼
-│ src/mapping.ts   │─────────────────────▶ pi Model registry
+│ core/mapping.ts  │─────────────────────▶ pi Model registry
 └──────────────────┘                                          │
                                                               ▼
                                                     ┌───────────────────┐
@@ -53,8 +56,8 @@ One-page tour of `pi-aicore-provider`. Complements [`README.md`](./README.md).
                     │                               │
    │                ▼                               ▼
    ▼          orchestration SSE                orchestration
- /v1/responses  (src/stream.ts)                non-stream
- (src/responses-stream.ts →                    (src/non-stream.ts)
+ /v1/responses  (core/stream.ts)               non-stream
+ (core/responses-stream.ts →                   (core/non-stream.ts)
   pi-ai processResponsesStream)
 ```
 
@@ -67,23 +70,23 @@ lag behind the catalog. Everything else stays on orchestration.
 | File | Responsibility |
 |------|---------------|
 | `src/index.ts`      | Extension factory. Registers the pi provider, wires the `message_end` overflow normalizer and the `session_start` banner. |
-| `src/config.ts`     | Load a BTP service key from any of the four sources (credential/env/file/legacy). Zero SDK deps — the key is passed to `AiCoreClient` for HTTP calls. |
-| `src/http.ts`       | Zero-dep REST + SSE client for `${AI_API_URL}/v2/…`. Handles OAuth2 client-credentials tokens (in-memory cache, one fetch for concurrent callers), `AI-Resource-Group` header, orchestration deployment-id resolution, and a small SSE decoder. `requestClient` builds one request's client: from the service key, or from a token, API address and deployment a host (Pi Roam's server) resolved. |
+| `roam/core/config.ts`     | Load a BTP service key from any of the four sources (credential/env/file/legacy). Zero SDK deps — the key is passed to `AiCoreClient` for HTTP calls. |
+| `roam/core/http.ts`       | Zero-dep REST + SSE client for `${AI_API_URL}/v2/…`. Handles OAuth2 client-credentials tokens (in-memory cache, one fetch for concurrent callers), `AI-Resource-Group` header, orchestration deployment-id resolution, and a small SSE decoder. `requestClient` builds one request's client: from the service key, or from a token, API address and deployment a host (Pi Roam's server) resolved. |
 | `roam/`             | The Pi Roam plugin `pedroklein.aicore`: a model provider kind, its sign-in flow (service key, resource group picker), the key in Secrets, one token and deployment per group on the server, and the streams above on each session's worker. |
-| `src/orchestration.ts` | Pure wire-format helpers: builds the completion `POST` body from an `OrchestrationModuleConfig` + messages/history, and provides accessor helpers (`getContent`, `getToolCalls`, `getDeltaContent`, …) over the raw response shape. |
-| `src/auth.ts`       | pi `ApiKeyAuth.login` + `.resolve`. Accepts JSON blob or path; requires an explicit AI-Resource-Group; validates by calling `scenarioQueryModels`; retries on wrong-RG. Injectable prover for tests. |
-| `src/discovery.ts`  | `scenarioQueryModels('foundation-models', ...)` **plus** `GET /v2/lm/deployments?status=RUNNING` → the foundation deployment map. Versioned cache under `${XDG_CACHE_HOME:-~/.cache}/pi-sap-ai-core/models-<rg>-<tenant>.json`. 24h TTL, atomic write, background refresh with unhandled-rejection guard, stale-fallback on API failure. A deployments-fetch failure degrades to an empty map (models still discovered). |
-| `src/mapping.ts`    | `AiModelBaseData` → pi `Model`. Vendor-prefix strip with collision handling; version pick; deprecation annotation; cost lookup; reasoning detection. Each model stores `sapModelName` and, for OpenAI reasoning models with a running foundation deployment, `responsesDeploymentId`, so Pi's persisted model store is self-contained. OpenAI reasoning models without a deployment are shown non-reasoning. |
-| `src/responses.ts`  | Pure Responses wire helpers: request builder + non-stream `output[]` parser (reasoning/function_call/message/usage) + `responsesPath()`. Non-stream parser is a tested fallback; production uses streaming. |
-| `src/responses-stream.ts` | The Responses streamer. Assembles params (SAP wire model name, `store:false`, reasoning + `include:[reasoning.encrypted_content]`) via **pi-ai's own** `convertResponsesMessages`/`convertResponsesTools`, POSTs to the foundation deployment, and drives pi-ai's `processResponsesStream` over our zero-dep SSE iterator. `chooseRoute` in `stream.ts` sends foundation-routed OpenAI models here. |
-| `src/costs.ts`      | Parse the API's `[{inputCost}, {outputCost}]` cost array (USD/1K → USD/M via ×1000). Fallback table of 15 common models. Warn-once for unknown models. |
-| `src/messages.ts`   | pi `Context.messages` ↔ orchestration `ChatMessage[]`. Splits history from trailing user turn. Wraps thinking as `reasoning_content` with its signature, tool calls as `tool_calls`. Sanitizes unpaired UTF-16 surrogates. |
-| `src/prompt-cache.ts` | `cache_control` markers for Claude on orchestration (system, last tool, newest user or tool message), and token counts: orchestration leaves cached tokens out of `prompt_tokens` for Claude and includes them for other models. |
-| `src/non-stream.ts` | `chatCompletion()` → synthetic pi events (start → thinking → text → toolcall → done). Used in M2, still the fallback when streaming is disabled or downgraded. |
-| `src/stream.ts`     | `client.stream()` iteration with per-block accumulators (text/thinking/toolcall by index). Per-process downgrade on "stream not supported". `chooseRoute` picks Responses (OpenAI+reasoning+deployment+thinking-on) vs orchestration streaming vs non-streaming. |
-| `src/reasoning.ts`  | Uniform `reasoning_effort` across families (SAP orchestration handles the per-provider translation). Bumps `max_tokens` to a 16K floor when reasoning is on so Claude thinking has budget room. |
-| `src/errors.ts`     | `classifyError` (overflow/auth/rate-limit/other) + `maybeNormalizeOverflowMessage` — rewrites SAP-side overflow errors so they start with `context_length_exceeded:` for pi's auto-compact path. |
-| `src/log.ts`        | Opt-in file logger keyed on `PI_SAP_AICORE_DEBUG_LOG`. Never throws. |
+| `roam/core/orchestration.ts` | Pure wire-format helpers: builds the completion `POST` body from an `OrchestrationModuleConfig` + messages/history, and provides accessor helpers (`getContent`, `getToolCalls`, `getDeltaContent`, …) over the raw response shape. |
+| `roam/core/auth.ts`       | pi `ApiKeyAuth.login` + `.resolve`. Accepts JSON blob or path; requires an explicit AI-Resource-Group; validates by calling `scenarioQueryModels`; retries on wrong-RG. Injectable prover for tests. |
+| `roam/core/discovery.ts`  | `scenarioQueryModels('foundation-models', ...)` **plus** `GET /v2/lm/deployments?status=RUNNING` → the foundation deployment map. Versioned cache under `${XDG_CACHE_HOME:-~/.cache}/pi-sap-ai-core/models-<rg>-<tenant>.json`. 24h TTL, atomic write, background refresh with unhandled-rejection guard, stale-fallback on API failure. A deployments-fetch failure degrades to an empty map (models still discovered). |
+| `roam/core/mapping.ts`    | `AiModelBaseData` → pi `Model`. Vendor-prefix strip with collision handling; version pick; deprecation annotation; cost lookup; reasoning detection. Each model stores `sapModelName` and, for OpenAI reasoning models with a running foundation deployment, `responsesDeploymentId`, so Pi's persisted model store is self-contained. OpenAI reasoning models without a deployment are shown non-reasoning. |
+| `roam/core/responses.ts`  | Pure Responses wire helpers: request builder + non-stream `output[]` parser (reasoning/function_call/message/usage) + `responsesPath()`. Non-stream parser is a tested fallback; production uses streaming. |
+| `roam/core/responses-stream.ts` | The Responses streamer. Assembles params (SAP wire model name, `store:false`, reasoning + `include:[reasoning.encrypted_content]`) via **pi-ai's own** `convertResponsesMessages`/`convertResponsesTools`, POSTs to the foundation deployment, and drives pi-ai's `processResponsesStream` over our zero-dep SSE iterator. `chooseRoute` in `stream.ts` sends foundation-routed OpenAI models here. |
+| `roam/core/costs.ts`      | Parse the API's `[{inputCost}, {outputCost}]` cost array (USD/1K → USD/M via ×1000). Fallback table of 15 common models. Warn-once for unknown models. |
+| `roam/core/messages.ts`   | pi `Context.messages` ↔ orchestration `ChatMessage[]`. Splits history from trailing user turn. Wraps thinking as `reasoning_content` with its signature, tool calls as `tool_calls`. Sanitizes unpaired UTF-16 surrogates. |
+| `roam/core/prompt-cache.ts` | `cache_control` markers for Claude on orchestration (system, last tool, newest user or tool message), and token counts: orchestration leaves cached tokens out of `prompt_tokens` for Claude and includes them for other models. |
+| `roam/core/non-stream.ts` | `chatCompletion()` → synthetic pi events (start → thinking → text → toolcall → done). Used in M2, still the fallback when streaming is disabled or downgraded. |
+| `roam/core/stream.ts`     | `client.stream()` iteration with per-block accumulators (text/thinking/toolcall by index). Per-process downgrade on "stream not supported". `chooseRoute` picks Responses (OpenAI+reasoning+deployment+thinking-on) vs orchestration streaming vs non-streaming. |
+| `roam/core/reasoning.ts`  | Uniform `reasoning_effort` across families (SAP orchestration handles the per-provider translation). Bumps `max_tokens` to a 16K floor when reasoning is on so Claude thinking has budget room. |
+| `roam/core/errors.ts`     | `classifyError` (overflow/auth/rate-limit/other) + `maybeNormalizeOverflowMessage` — rewrites SAP-side overflow errors so they start with `context_length_exceeded:` for pi's auto-compact path. |
+| `roam/core/log.ts`        | Opt-in file logger keyed on `PI_SAP_AICORE_DEBUG_LOG`. Never throws. |
 
 ## Cache lifecycle
 
@@ -172,7 +175,7 @@ forward-compat SDK changes still work.
 
 ## Streaming state machine
 
-Per turn, the streaming path (`src/stream.ts`) maintains three
+Per turn, the streaming path (`roam/core/stream.ts`) maintains three
 accumulators:
 
 ```
@@ -199,7 +202,7 @@ and `usage` + `finishReason` are read from the final response.
 
 Full design + tenant-verified facts: [`docs/responses-api.md`](./docs/responses-api.md).
 
-- **Routing** (`chooseRoute`, `src/stream.ts`): a turn goes to
+- **Routing** (`chooseRoute`, `roam/core/stream.ts`): a turn goes to
   `/v1/responses` iff the model is OpenAI-family, reasoning-capable, and has
   `responsesDeploymentId`. All other turns keep the orchestration path.
 - **Endpoint**:

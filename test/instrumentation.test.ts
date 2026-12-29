@@ -11,12 +11,12 @@ import {
 } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import activate from "../src/pi.ts";
-import { PROVIDER_ID, SAP_AI_CORE_API } from "../src/mapping.ts";
+import { PROVIDER_ID, SAP_AI_CORE_API } from "../roam/core/mapping.ts";
 import {
   streamResponsesWith,
   type ResponsesStreamClient,
-} from "../src/responses-stream.ts";
-import { sapAiCoreStreams } from "../src/stream.ts";
+} from "../roam/core/responses-stream.ts";
+import { sapAiCoreStreams } from "../roam/core/stream.ts";
 
 const MODEL: Model<typeof SAP_AI_CORE_API> = {
   id: "example-model",

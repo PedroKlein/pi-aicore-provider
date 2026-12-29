@@ -1,12 +1,12 @@
-// Tests for the stream router decision (src/stream.ts chooseRoute).
+// Tests for the stream router decision (roam/core/stream.ts chooseRoute).
 // Verifies OpenAI models with a foundation deployment use the Responses path
 // while everything else stays on orchestration.
 
 import assert from "node:assert/strict";
 import { describe, it, beforeEach } from "node:test";
-import type { AiModelBaseData } from "../src/discovery.ts";
-import { toPiModels, SAP_AI_CORE_API } from "../src/mapping.ts";
-import { chooseRoute, _resetStreamDowngradesForTests } from "../src/stream.ts";
+import type { AiModelBaseData } from "../roam/core/discovery.ts";
+import { toPiModels, SAP_AI_CORE_API } from "../roam/core/mapping.ts";
+import { chooseRoute, _resetStreamDowngradesForTests } from "../roam/core/stream.ts";
 import type { Model } from "@earendil-works/pi-ai";
 
 const OPENAI_REASONER: AiModelBaseData = {

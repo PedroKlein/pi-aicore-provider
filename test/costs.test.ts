@@ -1,4 +1,4 @@
-// Tests for src/costs.ts.
+// Tests for roam/core/costs.ts.
 
 import assert from "node:assert/strict";
 import { describe, it, beforeEach } from "node:test";
@@ -8,7 +8,7 @@ import {
   ZERO_COST,
   getCostFor,
   parseApiCost,
-} from "../src/costs.ts";
+} from "../roam/core/costs.ts";
 
 describe("parseApiCost", () => {
   it("converts USD/1K → USD/M for input+output", () => {

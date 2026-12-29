@@ -1,10 +1,10 @@
-// Tests for src/http.ts — OAuth token cache + AiCoreClient URL construction
+// Tests for roam/core/http.ts — OAuth token cache + AiCoreClient URL construction
 // + SSE decoder. Uses a fake fetch fn to avoid any real network I/O.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { BtpServiceKey } from "../src/config.ts";
-import { AiCoreClient, TokenProvider, requestClient, sseJsonIterator } from "../src/http.ts";
+import type { BtpServiceKey } from "../roam/core/config.ts";
+import { AiCoreClient, TokenProvider, requestClient, sseJsonIterator } from "../roam/core/http.ts";
 
 const KEY: BtpServiceKey = {
   clientid: "cid",

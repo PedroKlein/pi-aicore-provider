@@ -1,4 +1,4 @@
-// Tests for src/auth.ts using node:test. `proveKey` is injected so we don't
+// Tests for roam/core/auth.ts using node:test. `proveKey` is injected so we don't
 // need msw (that lands in M4.2). Real SDK calls are covered by M2.5 smoke.
 
 import assert from "node:assert/strict";
@@ -17,8 +17,8 @@ import {
   parsePastedKey,
   type ProveKeyFn,
   type ProveResult,
-} from "../src/auth.ts";
-import type { BtpServiceKey } from "../src/config.ts";
+} from "../roam/core/auth.ts";
+import type { BtpServiceKey } from "../roam/core/config.ts";
 
 /** Exact BTP service-key blob from the plan. */
 const USER_KEY_BLOB = {

@@ -1,11 +1,11 @@
-// Tests for src/responses.ts — the Responses API wire builder + non-stream
+// Tests for roam/core/responses.ts — the Responses API wire builder + non-stream
 // parser. The parser fixture is a real (compacted) /v1/responses body captured
 // from gpt-5 on the live tenant.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
-import { PROVIDER_ID, SAP_AI_CORE_API } from "../src/mapping.ts";
+import { PROVIDER_ID, SAP_AI_CORE_API } from "../roam/core/mapping.ts";
 import {
   buildResponsesRequest,
   extractResponsesError,
@@ -19,7 +19,7 @@ import {
   toResponsesInput,
   toResponsesTools,
   type ResponsesResponse,
-} from "../src/responses.ts";
+} from "../roam/core/responses.ts";
 
 const NONSTREAM = JSON.parse(
   readFileSync(new URL("./fixtures/responses-nonstream.json", import.meta.url), "utf8"),
