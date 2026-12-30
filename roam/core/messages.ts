@@ -146,7 +146,7 @@ function toUserChatMessage(msg: UserMessage): UserChatMessage {
 
 // ---------- assistant message ---------------------------------------------
 
-type TargetModel = { provider: string; api: string; id: string };
+type TargetModel = { provider: string; api: string; id: string; input?: readonly string[] };
 
 function toAssistantChatMessage(msg: AssistantMessage, targetModel?: TargetModel): AssistantChatMessage {
   const textBlocks: TextContent[] = [];
@@ -267,9 +267,9 @@ function flattenToText(
 
 /**
  * Tool results become ToolChatMessages. Orchestration v2's ToolChatMessage
- * carries `content: string | TextContent[]`, so we render any image blocks
- * in the tool result as `[image: <mime>]` placeholders — proper vision
- * tool-results land in a later milestone (see plan non-goals).
+ * carries `content: string | TextContent[]`, so an image leaves an
+ * `[image: <mime>]` placeholder here and travels in a user message after the
+ * results (see toolImagesAfter).
  */
 function toToolChatMessage(msg: ToolResultMessage): ToolChatMessage {
   const parts: string[] = [];
@@ -283,6 +283,37 @@ function toToolChatMessage(msg: ToolResultMessage): ToolChatMessage {
     tool_call_id: normalizeToolCallId(msg.toolCallId),
     content: msg.isError ? `[tool-error] ${combined}` : combined,
   };
+}
+
+/**
+ * The images of the tool results that end at `index`, as one user message.
+ * It must come after all results of a turn: providers reject a tool call
+ * whose result doesn't follow directly.
+ */
+function toolImagesAfter(
+  messages: readonly Message[],
+  index: number,
+  targetModel?: TargetModel,
+): UserChatMessage[] {
+  if (messages[index]?.role !== "toolResult") return [];
+  if (!targetModel?.input?.includes("image") || messages[index + 1]?.role === "toolResult") return [];
+  let firstResult = index;
+  while (messages[firstResult - 1]?.role === "toolResult") firstResult--;
+  const images = messages
+    .slice(firstResult, index + 1)
+    .flatMap((message) => (message as ToolResultMessage).content)
+    .filter((block) => block.type === "image");
+  if (images.length === 0) return [];
+  return [{
+    role: "user",
+    content: [
+      { type: "text", text: "Attached image(s) from tool result:" },
+      ...images.map((image) => ({
+        type: "image_url" as const,
+        image_url: { url: encodeImageAsDataUrl(image) },
+      })),
+    ],
+  }];
 }
 
 // ---------- top-level -----------------------------------------------------
@@ -326,7 +357,7 @@ export function splitHistory(context: CompatibleContext, targetModel?: TargetMod
   const toolCallIds = new Map<string, string>();
   const converted = transcript.messages
     .filter((message) => (message as { role: string }).role !== "system")
-    .map((message) => {
+    .flatMap((message, index, all) => {
       const converted = toOrchestrationChatMessage(message, targetModel);
       if (message.role === "assistant" && converted.role === "assistant") {
         const calls = message.content.filter((block) => block.type === "toolCall");
@@ -338,7 +369,7 @@ export function splitHistory(context: CompatibleContext, targetModel?: TargetMod
         converted.tool_call_id = toolCallIds.get((message as ToolResultMessage).toolCallId)
           ?? converted.tool_call_id;
       }
-      return converted;
+      return [converted, ...toolImagesAfter(all, index, targetModel)];
     });
   const systemText = resolveSystemPrompt(transcript);
   // Find the last user message index.

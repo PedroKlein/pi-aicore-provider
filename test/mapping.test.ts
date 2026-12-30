@@ -143,6 +143,17 @@ describe("toPiModels — mapping polish", () => {
     // Verifying via presence of the annotation on the name is enough here.
   });
 
+  it("leaves images out for Nova, which fails on them, whatever the catalog lists", () => {
+    const nova = FIXTURE.resources.find((r) => r.model === "amazon--nova-lite")!;
+    const versions = nova.versions!.map((version) => ({ ...version, inputTypes: ["text", "image"] }));
+    const [fails, works] = toPiModels([
+      { ...nova, versions },
+      { ...nova, model: "anthropic--claude-test", versions },
+    ]);
+    assert.deepEqual(fails!.input, ["text"]);
+    assert.deepEqual(works!.input, ["text", "image"]);
+  });
+
   it("keeps SAP-native names when two short ids collide", () => {
     const a: AiModelBaseData = {
       model: "anthropic--claude-4.5-opus",

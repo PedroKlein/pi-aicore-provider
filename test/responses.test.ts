@@ -159,6 +159,29 @@ describe("Responses message + error + status parsing", () => {
 });
 
 describe("toResponsesInput", () => {
+  it("sends the images of a tool result to a model with vision only", () => {
+    const context: Parameters<typeof toResponsesInput>[0] = {
+      messages: [
+        {
+          role: "toolResult",
+          toolCallId: "c1",
+          toolName: "see",
+          content: [{ type: "text", text: "drawn" }, { type: "image", data: "AAA", mimeType: "image/png" }],
+          isError: false,
+          timestamp: 0,
+        },
+      ],
+    };
+    const model = { provider: "sap-aicore", api: "sap-aicore", id: "vision" };
+    const output = (input: ("text" | "image")[]) =>
+      (toResponsesInput(context, { ...model, input })[0] as { output: unknown }).output;
+    assert.deepEqual(output(["text", "image"]), [
+      { type: "input_text", text: "drawn\n[image: image/png]" },
+      { type: "input_image", detail: "auto", image_url: "data:image/png;base64,AAA" },
+    ]);
+    assert.equal(output(["text"]), "drawn\n[image: image/png]");
+  });
+
   it("strips foreign Gemini signatures from paired tool-call IDs", () => {
     const signedId = `call_1__sig_${"opaque+/".repeat(20)}=`;
     const input = toResponsesInput({

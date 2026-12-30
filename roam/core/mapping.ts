@@ -158,7 +158,8 @@ function toPiModelIntrinsic(base: AiModelBaseData, baseUrl = "", deployments: De
     // can re-expose them.
     baseUrl,
     reasoning,
-    input: toPiInputTypes(version),
+    // The catalog lists images for Nova, but orchestration answers them with a 500.
+    input: base.model.startsWith("amazon--nova") ? ["text"] : toPiInputTypes(version),
     cost,
     contextWindow,
     maxTokens: defaultMaxTokens(contextWindow),
