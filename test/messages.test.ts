@@ -131,9 +131,70 @@ function assistantWith(content: AssistantMessage["content"]): AssistantMessage {
 
 describe("signed tool-call history", () => {
   const prefix = `call_${"x".repeat(80)}+`;
-  const signedId = `${prefix}__sig_${"opaque+/".repeat(20)}=`;
+  const signature = `${"opaque+/".repeat(20)}=`;
+  const signedId = `${prefix}__sig_${signature}`;
+
+  it("reassembles split thoughtSignature on same-model replay and pairs the tool result", () => {
+    const assistant = assistantWith([
+      { type: "toolCall", id: "vertex_tool_1", thoughtSignature: signature, name: "multiply", arguments: { a: 17, b: 23 } },
+    ]);
+    const context: Context = {
+      messages: [
+        { role: "user", content: "Multiply", timestamp: now },
+        assistant,
+        { role: "toolResult", toolCallId: "vertex_tool_1", toolName: "multiply", content: [{ type: "text", text: "391" }], isError: false, timestamp: now },
+        { role: "user", content: "Thanks", timestamp: now },
+      ],
+    };
+    const target = { provider: assistant.provider, api: assistant.api, id: assistant.model };
+    const { messagesHistory } = splitHistory(context, target);
+    const call = messagesHistory.find((message) => message.role === "assistant");
+    const result = messagesHistory.find((message) => message.role === "tool");
+    assert.equal(call?.tool_calls?.[0]?.id, `vertex_tool_1__sig_${signature}`);
+    assert.equal(result?.tool_call_id, `vertex_tool_1__sig_${signature}`);
+  });
+
+  it("still replays legacy unsplit signed IDs verbatim on same-model replay", () => {
+    const assistant = assistantWith([
+      { type: "toolCall", id: signedId, name: "multiply", arguments: { a: 17, b: 23 } },
+    ]);
+    const context: Context = {
+      messages: [
+        { role: "user", content: "Multiply", timestamp: now },
+        assistant,
+        { role: "toolResult", toolCallId: signedId, toolName: "multiply", content: [{ type: "text", text: "391" }], isError: false, timestamp: now },
+        { role: "user", content: "Thanks", timestamp: now },
+      ],
+    };
+    const target = { provider: assistant.provider, api: assistant.api, id: assistant.model };
+    const { messagesHistory } = splitHistory(context, target);
+    const call = messagesHistory.find((message) => message.role === "assistant");
+    const result = messagesHistory.find((message) => message.role === "tool");
+    assert.equal(call?.tool_calls?.[0]?.id, signedId);
+    assert.equal(result?.tool_call_id, signedId);
+  });
 
   for (const changed of ["provider", "api", "id"] as const) {
+    it(`removes foreign split thoughtSignature and preserves pairing when ${changed} changes`, () => {
+      const assistant = assistantWith([
+        { type: "toolCall", id: prefix, thoughtSignature: signature, name: "multiply", arguments: { a: 17, b: 23 } },
+      ]);
+      const context: Context = {
+        messages: [
+          { role: "user", content: "Multiply", timestamp: now },
+          assistant,
+          { role: "toolResult", toolCallId: prefix, toolName: "multiply", content: [{ type: "text", text: "391" }], isError: false, timestamp: now },
+          { role: "user", content: "Thanks", timestamp: now },
+        ],
+      };
+      const target = { provider: assistant.provider, api: assistant.api, id: assistant.model, [changed]: "different" };
+      const { messagesHistory } = splitHistory(context, target);
+      const call = messagesHistory.find((message) => message.role === "assistant");
+      const result = messagesHistory.find((message) => message.role === "tool");
+      assert.equal(call?.tool_calls?.[0]?.id, normalizeToolCallId(prefix));
+      assert.equal(result?.tool_call_id, call?.tool_calls?.[0]?.id);
+    });
+
     it(`removes foreign signatures and preserves pairing when ${changed} changes`, () => {
       const assistant = assistantWith([
         { type: "toolCall", id: signedId, name: "multiply", arguments: { a: 17, b: 23 } },

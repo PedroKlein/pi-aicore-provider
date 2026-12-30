@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Gemini tool-call IDs store the `__sig_` thought signature in `thoughtSignature` instead of inflating `ToolCall.id`, unblocking Pi Roam requests such as Ask.
 - Claude prompts are cached, for as long as the prompt cache setting says.
 - Models with vision see the images that tools answer with.
 - Signing in takes only service keys for SAP's own hosts.
