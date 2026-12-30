@@ -170,14 +170,16 @@ doesn't happen, turn on debug logging and include the logged error in an issue.
 
 ### Gemini reports a missing `thought_signature`
 
-SAP embeds Gemini thought signatures in tool-call IDs (`__sig_...`). The
-provider must replay these IDs unchanged, including on the matching tool
-results. Normalizing or shortening them causes a 400 on continuation.
+SAP embeds Gemini thought signatures in tool-call IDs (`<id>__sig_<signature>`).
+The provider saves the short ID and the signature apart, and joins them again
+when it sends the conversation back to the same model. Gemini answers 400 when
+the signature is missing.
 
 After installing a fixed provider, use `/reload` or restart Pi. If the
 session history already contains rewritten IDs, start a fresh session;
 missing signatures cannot be reconstructed. History that still contains
-SAP's original IDs can be replayed by the fixed provider.
+SAP's original IDs keeps working. After going back to an older provider version,
+a conversation waiting on a tool result fails until you send a new message.
 
 ### Responses arrive in large chunks
 

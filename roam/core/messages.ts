@@ -217,7 +217,6 @@ function toAssistantChatMessage(msg: AssistantMessage, targetModel?: TargetModel
   }
   if (toolCalls.length > 0) {
     out.tool_calls = toolCalls.map((tc) => ({
-      // Orchestration embeds Gemini thought signatures in IDs; same-model replay must keep them verbatim.
       id: toWireToolCallId(tc, sameModel),
       type: "function" as const,
       function: {
