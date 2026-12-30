@@ -21,6 +21,7 @@
 import type {
   AssistantMessage,
   Context,
+  ImageContent,
   Model,
   ThinkingLevel,
   ToolCall,
@@ -288,6 +289,10 @@ function flattenText(content: unknown): string {
   return parts.join("\n");
 }
 
+function inputImage(image: ImageContent): unknown {
+  return { type: "input_image", detail: "auto", image_url: `data:${image.mimeType};base64,${image.data}` };
+}
+
 function userInputItem(msg: UserMessage): unknown {
   if (typeof msg.content === "string") {
     return { role: "user", content: [{ type: "input_text", text: sanitizeSurrogates(msg.content) }] };
@@ -296,13 +301,13 @@ function userInputItem(msg: UserMessage): unknown {
   for (const b of msg.content) {
     if (b.type === "text") content.push({ type: "input_text", text: sanitizeSurrogates(b.text) });
     else if (b.type === "image") {
-      content.push({ type: "input_image", detail: "auto", image_url: `data:${b.mimeType};base64,${b.data}` });
+      content.push(inputImage(b));
     }
   }
   return { role: "user", content };
 }
 
-type ResponsesTargetModel = Pick<Model<any>, "provider" | "api" | "id">;
+type ResponsesTargetModel = Pick<Model<any>, "provider" | "api" | "id"> & Partial<Pick<Model<any>, "input">>;
 
 function responsesMessageId(signature: string | undefined): string | undefined {
   if (!signature) return undefined;
@@ -375,7 +380,7 @@ function responsesCallId(id: string): string {
   return normalizeToolCallId(id.split("__sig_", 1)[0]!);
 }
 
-function toolResultInputItem(msg: ToolResultMessage): unknown {
+function toolResultInputItem(msg: ToolResultMessage, targetModel?: ResponsesTargetModel): unknown {
   const [callId = msg.toolCallId] = msg.toolCallId.split("|");
   const parts: string[] = [];
   for (const b of msg.content) {
@@ -383,10 +388,14 @@ function toolResultInputItem(msg: ToolResultMessage): unknown {
     else if (b.type === "image") parts.push(`[image: ${b.mimeType}]`);
   }
   const text = parts.join("\n") || "(no tool output)";
+  const output = msg.isError ? `[tool-error] ${text}` : text;
+  const images = targetModel?.input?.includes("image")
+    ? msg.content.filter((block) => block.type === "image")
+    : [];
   return {
     type: "function_call_output",
     call_id: responsesCallId(callId),
-    output: msg.isError ? `[tool-error] ${text}` : text,
+    output: images.length === 0 ? output : [{ type: "input_text", text: output }, ...images.map(inputImage)],
   };
 }
 
@@ -412,7 +421,7 @@ export function toResponsesInput(
       if (assistant.stopReason !== "error" && assistant.stopReason !== "aborted") {
         pushAssistantItems(items, assistant, msgIndex, targetModel);
       }
-    } else if (role === "toolResult") items.push(toolResultInputItem(msg as ToolResultMessage));
+    } else if (role === "toolResult") items.push(toolResultInputItem(msg as ToolResultMessage, targetModel));
     else if (role === "developer") {
       items.push({ role: "system", content: flattenText((msg as { content: unknown }).content) });
     }

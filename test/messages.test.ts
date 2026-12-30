@@ -342,6 +342,58 @@ describe("toOrchestrationChatMessage — developer (omp fork)", () => {
   });
 });
 
+// ---------- tool result images --------------------------------------------
+
+describe("splitHistory — images in tool results", () => {
+  const image = (data: string) => ({ type: "image" as const, data, mimeType: "image/png" });
+  const result = (toolCallId: string, content: ToolResultMessage["content"]): ToolResultMessage => ({
+    role: "toolResult",
+    toolCallId,
+    toolName: "see",
+    content,
+    isError: false,
+    timestamp: now,
+  });
+  const context: Context = {
+    messages: [
+      { role: "user", content: "look at both", timestamp: now },
+      {
+        role: "assistant",
+        content: ["c1", "c2"].map((id) => ({ type: "toolCall" as const, id, name: "see", arguments: {} })),
+        api: "sap-aicore",
+        provider: "sap-aicore",
+        model: "vision",
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        stopReason: "toolUse",
+        timestamp: now,
+      },
+      result("c1", [{ type: "text", text: "first" }, image("AAA")]),
+      result("c2", [image("BBB")]),
+    ],
+  };
+  const model = { provider: "sap-aicore", api: "sap-aicore", id: "vision" };
+  const sent = (input: string[]) => {
+    const { messagesHistory, messages } = splitHistory(context, { ...model, input });
+    return [...messagesHistory, ...messages];
+  };
+
+  it("follow all results of the turn in one user message", () => {
+    const out = sent(["text", "image"]);
+    assert.deepEqual(out.map(({ role }) => role), ["user", "assistant", "tool", "tool", "user"]);
+    assert.deepEqual(out.at(-1)!.content, [
+      { type: "text", text: "Attached image(s) from tool result:" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,AAA" } },
+      { type: "image_url", image_url: { url: "data:image/png;base64,BBB" } },
+    ]);
+  });
+
+  it("stay placeholders for a model without vision", () => {
+    const out = sent(["text"]);
+    assert.deepEqual(out.map(({ role }) => role), ["user", "assistant", "tool", "tool"]);
+    assert.equal(out.at(-1)!.content, "[image: image/png]");
+  });
+});
+
 // ---------- splitHistory -------------------------------------------------
 
 describe("splitHistory", () => {
