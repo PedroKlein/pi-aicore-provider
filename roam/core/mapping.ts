@@ -108,6 +108,10 @@ export function lookupDeployment(
   );
 }
 
+// AI Core answers 400 "Subpath 'responses' is not allowed" for these, deployment or not. Orchestration takes their
+// tools and reasoning effort together.
+const REFUSED_BY_RESPONSES = new Set(["gpt-5-mini", "gpt-5-nano"]);
+
 // ---------- pi Model config -----------------------------------------------
 
 /**
@@ -140,11 +144,11 @@ function toPiModelIntrinsic(base: AiModelBaseData, baseUrl = "", deployments: De
   const cost = getCostFor(base.model, parseApiCost(version.cost));
   const reasoningCapable = hasReasoning(version);
 
-  const openai = isOpenAIFamily(base, shortId);
+  const usesResponses = isOpenAIFamily(base, shortId) && !REFUSED_BY_RESPONSES.has(shortId);
   // AI Core rejects the Responses subpath for non-reasoning OpenAI models.
   const responsesDeploymentId =
-    openai && reasoningCapable ? lookupDeployment(deployments, base.model, shortId) : undefined;
-  const reasoning = openai ? Boolean(responsesDeploymentId) : reasoningCapable;
+    usesResponses && reasoningCapable ? lookupDeployment(deployments, base.model, shortId) : undefined;
+  const reasoning = usesResponses ? Boolean(responsesDeploymentId) : reasoningCapable;
 
   const model: SapAiCoreModel = {
     id: shortId,
