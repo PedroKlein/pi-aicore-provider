@@ -204,7 +204,8 @@ Full design + tenant-verified facts: [`docs/responses-api.md`](./docs/responses-
 
 - **Routing** (`chooseRoute`, `roam/core/stream.ts`): a turn goes to
   `/v1/responses` iff the model is OpenAI-family, reasoning-capable, and has
-  `responsesDeploymentId`. All other turns keep the orchestration path.
+  `responsesDeploymentId`. All other turns keep the orchestration path, as do
+  GPT-5 Mini and GPT-5 Nano, which AI Core refuses on `/v1/responses`.
 - **Endpoint**:
   `POST /v2/inference/deployments/{foundationDeploymentId}/v1/responses`
   (vs orchestration's `.../v2/completion`).

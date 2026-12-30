@@ -223,6 +223,7 @@ A service key must contain `clientid`, `clientsecret`, `url`, and
 | Model | Endpoint |
 |---|---|
 | OpenAI reasoning model with a running `foundation-models` deployment | OpenAI Responses API on that deployment |
+| GPT-5 Mini and GPT-5 Nano, which AI Core refuses on the Responses API | AI Core orchestration |
 | Every other model | AI Core orchestration |
 
 ### Prompt caching

@@ -289,6 +289,15 @@ describe("toPiModels — Responses eligibility", () => {
     assert.equal(m!.responsesDeploymentId, undefined);
   });
 
+  for (const model of ["gpt-5-mini", "gpt-5-nano"]) {
+    it(`${model} reasons on orchestration, because its deployment refuses Responses`, () => {
+      const [m] = toPiModels([{ ...openaiReasoner, model }], "", { [model]: "dep" });
+      assert.equal(m!.responsesDeploymentId, undefined);
+      assert.equal(m!.reasoning, true);
+      assert.ok(m!.thinkingLevelMap);
+    });
+  }
+
   it("a non-reasoning OpenAI model with a deployment stays on orchestration", () => {
     const gpt4oMini: AiModelBaseData = {
       model: "gpt-4o-mini",

@@ -5,6 +5,7 @@
 - Gemini tool-call IDs store the `__sig_` thought signature in `thoughtSignature` instead of inflating `ToolCall.id`, unblocking Pi Roam requests such as Ask.
 - Claude prompts are cached, for as long as the prompt cache setting says.
 - Models with vision see the images that tools answer with.
+- GPT-5 Mini and GPT-5 Nano answer, with thinking levels.
 - Signing in takes only service keys for SAP's own hosts.
 - `PI_SAP_AICORE_PASTE_ONLY=1` stops a server from reading a service key from a file path.
 - The plugin's folder works on its own, without the rest of the repository.
