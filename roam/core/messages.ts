@@ -361,6 +361,11 @@ export function toOrchestrationChatMessage(msg: Message, targetModel?: TargetMod
   return toToolChatMessage(msg as ToolResultMessage);
 }
 
+// A stopped or failed reply may hold a tool call without a result, which Claude rejects on every later turn.
+function isUnfinishedReply(message: Message): boolean {
+  return message.role === "assistant" && (message.stopReason === "aborted" || message.stopReason === "error");
+}
+
 /**
  * Split a transcript into `messagesHistory` + trailing `messages`.
  *
@@ -378,7 +383,7 @@ export function splitHistory(context: CompatibleContext, targetModel?: TargetMod
   const transcript = asTranscriptContext(context);
   const toolCallIds = new Map<string, string>();
   const converted = transcript.messages
-    .filter((message) => (message as { role: string }).role !== "system")
+    .filter((message) => (message as { role: string }).role !== "system" && !isUnfinishedReply(message))
     .flatMap((message, index, all) => {
       const converted = toOrchestrationChatMessage(message, targetModel);
       if (message.role === "assistant" && converted.role === "assistant") {

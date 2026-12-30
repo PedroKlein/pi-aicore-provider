@@ -219,6 +219,28 @@ describe("signed tool-call history", () => {
   }
 });
 
+describe("unfinished replies", () => {
+  for (const stopReason of ["aborted", "error"] as const) {
+    it(`leaves out a reply that ended as ${stopReason}, with its unanswered tool call`, () => {
+      const { messagesHistory, messages } = splitHistory({
+        messages: [
+          { role: "user", content: "List the files", timestamp: now },
+          {
+            ...assistantWith([
+              { type: "text", text: "Let me look." },
+              { type: "toolCall", id: "toolu_1", name: "bash", arguments: {} },
+            ]),
+            stopReason,
+          },
+          { role: "user", content: "Continue", timestamp: now },
+        ],
+      });
+      assert.deepEqual(messagesHistory, [{ role: "user", content: "List the files" }]);
+      assert.deepEqual(messages, [{ role: "user", content: "Continue" }]);
+    });
+  }
+});
+
 describe("toOrchestrationChatMessage — assistant", () => {
   it("single text block becomes a plain string content", () => {
     const msg = assistantWith([{ type: "text", text: "the answer is 42" }]);
