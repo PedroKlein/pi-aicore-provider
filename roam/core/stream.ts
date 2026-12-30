@@ -26,7 +26,7 @@ import { requestClient } from "./http.ts";
 import { explainOrchestrationError } from "./errors.ts";
 import { log } from "./log.ts";
 import { SAP_AI_CORE_API, type SapAiCoreModel } from "./mapping.ts";
-import { splitHistory } from "./messages.ts";
+import { splitHistory, splitSignedToolCallId } from "./messages.ts";
 import { completionUsage, markPromptCache } from "./prompt-cache.ts";
 import { buildOrchestrationConfig, streamNonStreaming } from "./non-stream.ts";
 import { streamResponses } from "./responses-stream.ts";
@@ -265,11 +265,13 @@ function streamStreaming(
             if (td.function?.arguments) acc.argsJson += td.function.arguments;
 
             if (!acc.emittedStart && acc.id && acc.name) {
+              const { id, thoughtSignature } = splitSignedToolCallId(acc.id);
               const block: ToolCall = {
                 type: "toolCall",
-                id: acc.id,
+                id,
                 name: acc.name,
                 arguments: {},
+                ...(thoughtSignature ? { thoughtSignature } : {}),
               };
               output.content.push(block);
               acc.piIndex = output.content.length - 1;

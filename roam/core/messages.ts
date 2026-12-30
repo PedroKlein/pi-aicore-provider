@@ -27,6 +27,8 @@ import {
   type UserMessage,
 } from "@earendil-works/pi-ai";
 
+const SIG_MARKER = "__sig_";
+
 // AI Core accepts only [A-Za-z0-9_-] tool IDs up to 64 characters.
 export function normalizeToolCallId(id: string): string {
   const safe = id.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -34,6 +36,27 @@ export function normalizeToolCallId(id: string): string {
 
   const hash = createHash("sha256").update(id).digest("hex").slice(0, 16);
   return `${safe.slice(0, 64 - hash.length - 1)}_${hash}`;
+}
+
+/**
+ * SAP AI Core orchestration embeds Gemini's encrypted thought signature in
+ * tool-call IDs (`<id>__sig_<signature>`). Split it into Pi's `id` and
+ * `thoughtSignature` so `id` stays short while preserving lossless replay.
+ */
+export function splitSignedToolCallId(wireId: string): { id: string; thoughtSignature?: string } {
+  const idx = wireId.indexOf(SIG_MARKER);
+  if (idx <= 0) return { id: wireId };
+  const thoughtSignature = wireId.slice(idx + SIG_MARKER.length);
+  if (thoughtSignature.length === 0) return { id: wireId };
+  return { id: wireId.slice(0, idx), thoughtSignature };
+}
+
+function toWireToolCallId(tc: ToolCall, sameModel: boolean): string {
+  if (sameModel) {
+    if (tc.id.includes(SIG_MARKER)) return tc.id;
+    if (tc.thoughtSignature) return `${tc.id}${SIG_MARKER}${tc.thoughtSignature}`;
+  }
+  return normalizeToolCallId(tc.id.split(SIG_MARKER, 1)[0]!);
 }
 
 /**
@@ -195,7 +218,7 @@ function toAssistantChatMessage(msg: AssistantMessage, targetModel?: TargetModel
   if (toolCalls.length > 0) {
     out.tool_calls = toolCalls.map((tc) => ({
       // Orchestration embeds Gemini thought signatures in IDs; same-model replay must keep them verbatim.
-      id: sameModel && tc.id.includes("__sig_") ? tc.id : normalizeToolCallId(tc.id.split("__sig_", 1)[0]!),
+      id: toWireToolCallId(tc, sameModel),
       type: "function" as const,
       function: {
         name: tc.name,

@@ -29,7 +29,7 @@ import { requestClient } from "./http.ts";
 import { explainOrchestrationError } from "./errors.ts";
 import { log } from "./log.ts";
 import { PROVIDER_ID, SAP_AI_CORE_API, type SapAiCoreModel, sapModelName } from "./mapping.ts";
-import { resolveContextTools, splitHistory } from "./messages.ts";
+import { resolveContextTools, splitHistory, splitSignedToolCallId } from "./messages.ts";
 import { completionUsage, markPromptCache } from "./prompt-cache.ts";
 import {
   buildCompletionPostRequest,
@@ -251,11 +251,13 @@ export function streamNonStreaming(
           } catch (err) {
             log(`toolcall args JSON parse failed: ${(err as Error).message}`);
           }
+          const { id, thoughtSignature } = splitSignedToolCallId(tc.id);
           const block: ToolCall = {
             type: "toolCall",
-            id: tc.id,
+            id,
             name: tc.function.name,
             arguments: args,
+            ...(thoughtSignature ? { thoughtSignature } : {}),
           };
           output.content.push(block);
           const idx = output.content.length - 1;

@@ -30,7 +30,8 @@ const API_KEY = JSON.stringify({
   url: "https://auth.example.invalid",
   serviceurls: { AI_API_URL: "https://api.example.invalid" },
 });
-const SIGNED_ID = `call_1__sig_${"opaque+/".repeat(20)}=`;
+const SIGNATURE = `${"opaque+/".repeat(20)}=`;
+const SIGNED_ID = `call_1__sig_${SIGNATURE}`;
 const TOOL = {
   name: "multiply",
   description: "Multiply integers",
@@ -104,11 +105,12 @@ async function roundTrip(streamingSupported: boolean, multiCall = false): Promis
   assert.equal(persisted.stopReason, "toolUse");
   const call = persisted.content.find((block) => block.type === "toolCall");
   assert.ok(call?.type === "toolCall");
-  assert.equal(call.id, SIGNED_ID);
+  assert.equal(call.id, "call_1");
+  assert.equal(call.thoughtSignature, SIGNATURE);
   assert.deepEqual(call.arguments, { a: 17, b: 23 });
 
   const calls = persisted.content.filter((block) => block.type === "toolCall");
-  assert.deepEqual(calls.map((block) => block.id), multiCall ? [SIGNED_ID, "call_2"] : [SIGNED_ID]);
+  assert.deepEqual(calls.map((block) => block.id), multiCall ? ["call_1", "call_2"] : ["call_1"]);
   context.messages.push(persisted, ...calls.map((block) => ({
     role: "toolResult" as const,
     toolCallId: block.id,
