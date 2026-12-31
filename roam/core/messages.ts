@@ -28,6 +28,9 @@ import {
 } from "@earendil-works/pi-ai";
 
 const SIG_MARKER = "__sig_";
+// Gemini rejects a step whose first tool call has no signature, such as one another model made. Google documents this
+// value for them: https://ai.google.dev/gemini-api/docs/thought-signatures
+const SKIP_SIGNATURE = "skip_thought_signature_validator";
 
 // AI Core accepts only [A-Za-z0-9_-] tool IDs up to 64 characters.
 export function normalizeToolCallId(id: string): string {
@@ -216,8 +219,12 @@ function toAssistantChatMessage(msg: AssistantMessage, targetModel?: TargetModel
     }));
   }
   if (toolCalls.length > 0) {
-    out.tool_calls = toolCalls.map((tc) => ({
-      id: toWireToolCallId(tc, sameModel),
+    const wireIds = toolCalls.map((tc) => toWireToolCallId(tc, sameModel));
+    if (targetModel && /gemini/i.test(targetModel.id) && !wireIds[0]!.includes(SIG_MARKER)) {
+      wireIds[0] += `${SIG_MARKER}${SKIP_SIGNATURE}`;
+    }
+    out.tool_calls = toolCalls.map((tc, index) => ({
+      id: wireIds[index]!,
       type: "function" as const,
       function: {
         name: tc.name,
