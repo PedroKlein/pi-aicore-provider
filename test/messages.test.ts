@@ -219,6 +219,47 @@ describe("signed tool-call history", () => {
   }
 });
 
+describe("tool calls Gemini did not sign", () => {
+  const claude = assistantWith([
+    { type: "toolCall", id: "toolu_1", name: "bash", arguments: {} },
+    { type: "toolCall", id: "toolu_2", name: "bash", arguments: {} },
+  ]);
+  const messages: Context["messages"] = [
+    { role: "user", content: "List the files", timestamp: now },
+    claude,
+    ...["toolu_1", "toolu_2"].map((toolCallId) => ({
+      role: "toolResult" as const, toolCallId, toolName: "bash", content: [{ type: "text" as const, text: "a.txt" }], isError: false, timestamp: now,
+    })),
+  ];
+  const wireIds = (id: string, from: Context["messages"] = messages) => {
+    const wire = splitHistory({ messages: from }, { provider: claude.provider, api: claude.api, id });
+    const all = [...wire.messagesHistory, ...wire.messages];
+    return {
+      calls: all.flatMap((message) => (message.role === "assistant" ? message.tool_calls ?? [] : [])).map((call) => call.id),
+      results: all.flatMap((message) => (message.role === "tool" ? [message.tool_call_id] : [])),
+    };
+  };
+
+  it("carry Google's skip signature on the first call of a step, results paired", () => {
+    const expected = ["toolu_1__sig_skip_thought_signature_validator", "toolu_2"];
+    assert.deepEqual(wireIds("gemini-4-neon"), { calls: expected, results: expected });
+  });
+
+  it("stay as they are for other models", () => {
+    const expected = ["toolu_1", "toolu_2"];
+    assert.deepEqual(wireIds("claude-5.5-sonnet"), { calls: expected, results: expected });
+  });
+
+  it("leave Gemini's own signature alone", () => {
+    const gemini = {
+      ...claude,
+      model: "gemini-4-neon",
+      content: [{ type: "toolCall" as const, id: "vertex_tool_1", thoughtSignature: "real", name: "bash", arguments: {} }],
+    };
+    assert.deepEqual(wireIds("gemini-4-neon", [messages[0]!, gemini]).calls, ["vertex_tool_1__sig_real"]);
+  });
+});
+
 describe("unfinished replies", () => {
   for (const stopReason of ["aborted", "error"] as const) {
     it(`leaves out a reply that ended as ${stopReason}, with its unanswered tool call`, () => {

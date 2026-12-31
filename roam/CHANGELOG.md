@@ -10,6 +10,7 @@
 - `PI_SAP_AICORE_PASTE_ONLY=1` stops a server from reading a service key from a file path.
 - The plugin's folder works on its own, without the rest of the repository.
 - A conversation goes on after a Claude reply is stopped while it writes a tool call.
+- Gemini can take over a conversation in the middle of another model's tool calls.
 
 ## [0.1.0]
 
