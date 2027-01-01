@@ -14,10 +14,12 @@ import {
   getCurrentSystemPrompt,
   getCurrentTools,
   normalizeContext,
+  renderSystemMessageUpdate,
   type AssistantMessage,
   type Context,
   type ImageContent,
   type Message,
+  type SystemMessage,
   type TextContent,
   type ThinkingContent,
   type Tool,
@@ -142,6 +144,51 @@ export function resolveSystemPrompt(context: CompatibleContext): string {
   return sanitizeSurrogates(
     getCurrentSystemPrompt(asTranscriptContext(context).messages),
   );
+}
+
+/**
+ * Split a transcript into its contiguous leading system messages (folded into
+ * one frozen initial system prompt so prompt-cache prefixes stay stable) and
+ * the remaining conversation messages (which may still contain mid-conversation
+ * positional system deltas to emit inline).
+ */
+export function splitLeadingSystem(context: CompatibleContext): {
+  leadingSystem: string;
+  rest: TranscriptContext["messages"];
+} {
+  const messages = asTranscriptContext(context).messages;
+  let firstNonSystem = 0;
+  while (
+    firstNonSystem < messages.length &&
+    (messages[firstNonSystem] as { role: string }).role === "system"
+  ) {
+    firstNonSystem++;
+  }
+  const leadingSystem =
+    firstNonSystem > 0
+      ? sanitizeSurrogates(getCurrentSystemPrompt(messages.slice(0, firstNonSystem)))
+      : "";
+  return { leadingSystem, rest: messages.slice(firstNonSystem) };
+}
+
+function formatSystemUpdate(updates: readonly string[]): string {
+  return `<system-update>\n${updates.join("\n\n")}\n</system-update>`;
+}
+
+function appendTextToUser(message: UserChatMessage, text: string): void {
+  if (typeof message.content === "string") {
+    message.content = `${message.content}\n\n${text}`;
+  } else {
+    message.content = [...message.content, { type: "text", text }];
+  }
+}
+
+function prependTextToUser(message: UserChatMessage, text: string): void {
+  if (typeof message.content === "string") {
+    message.content = `${text}\n\n${message.content}`;
+  } else {
+    message.content = [{ type: "text", text }, ...message.content];
+  }
 }
 
 // ---------- user message ---------------------------------------------------
@@ -377,7 +424,12 @@ function isUnfinishedReply(message: Message): boolean {
  * Split a transcript into `messagesHistory` + trailing `messages`.
  *
  * Rules:
- *   - The replayed current system prompt is prepended to `messagesHistory`.
+ *   - Contiguous leading system messages are folded into one leading system
+ *     message in `messagesHistory` and stay frozen across later turns so
+ *     prefix prompt caches (Claude/Gemini) are not invalidated.
+ *   - Mid-conversation positional system deltas are rendered inline as
+ *     `<system-update>` user text (merged with an immediately adjacent user
+ *     message so we never introduce consecutive user turns).
  *   - The trailing user message goes into `messages`.
  *   - Everything before the trailing user message goes into `messagesHistory`.
  *   - If there is no user message at all, `messages` is empty (edge case;
@@ -387,25 +439,59 @@ export function splitHistory(context: CompatibleContext, targetModel?: TargetMod
   messagesHistory: ChatMessage[];
   messages: ChatMessage[];
 } {
-  const transcript = asTranscriptContext(context);
+  const { leadingSystem, rest } = splitLeadingSystem(context);
+  const active = rest.filter((message) => !isUnfinishedReply(message as Message));
   const toolCallIds = new Map<string, string>();
-  const converted = transcript.messages
-    .filter((message) => (message as { role: string }).role !== "system" && !isUnfinishedReply(message))
-    .flatMap((message, index, all) => {
-      const converted = toOrchestrationChatMessage(message, targetModel);
-      if (message.role === "assistant" && converted.role === "assistant") {
-        const calls = message.content.filter((block) => block.type === "toolCall");
-        for (const [index, call] of calls.entries()) {
-          toolCallIds.set(call.id, converted.tool_calls![index]!.id);
-        }
-      } else if (converted.role === "tool") {
-        // Results must use the originating call's ID, including any foreign-signature removal.
-        converted.tool_call_id = toolCallIds.get((message as ToolResultMessage).toolCallId)
-          ?? converted.tool_call_id;
+  const converted: ChatMessage[] = [];
+  let pendingUpdates: string[] = [];
+
+  const flushPendingUpdates = (): void => {
+    if (pendingUpdates.length === 0) return;
+    const block = formatSystemUpdate(pendingUpdates);
+    pendingUpdates = [];
+    const previous = converted.at(-1);
+    if (previous?.role === "user") {
+      appendTextToUser(previous, block);
+    } else {
+      converted.push({ role: "user", content: block });
+    }
+  };
+
+  for (let index = 0; index < active.length; index++) {
+    const message = active[index]!;
+    const role = (message as { role: string }).role;
+    if (role === "system") {
+      const update = sanitizeSurrogates(renderSystemMessageUpdate(message as SystemMessage));
+      if (update.length > 0) pendingUpdates.push(update);
+      continue;
+    }
+
+    if (role === "user") {
+      const userMsg = toUserChatMessage(message as UserMessage);
+      if (pendingUpdates.length > 0) {
+        prependTextToUser(userMsg, formatSystemUpdate(pendingUpdates));
+        pendingUpdates = [];
       }
-      return [converted, ...toolImagesAfter(all, index, targetModel)];
-    });
-  const systemText = resolveSystemPrompt(transcript);
+      converted.push(userMsg);
+      continue;
+    }
+
+    flushPendingUpdates();
+    const out = toOrchestrationChatMessage(message as Message, targetModel);
+    if (message.role === "assistant" && out.role === "assistant") {
+      const calls = message.content.filter((block) => block.type === "toolCall");
+      for (const [callIdx, call] of calls.entries()) {
+        toolCallIds.set(call.id, out.tool_calls![callIdx]!.id);
+      }
+    } else if (out.role === "tool") {
+      // Results must use the originating call's ID, including any foreign-signature removal.
+      out.tool_call_id = toolCallIds.get((message as ToolResultMessage).toolCallId)
+        ?? out.tool_call_id;
+    }
+    converted.push(out, ...toolImagesAfter(active as readonly Message[], index, targetModel));
+  }
+  flushPendingUpdates();
+
   // Find the last user message index.
   let trailingUserIdx = -1;
   for (let i = converted.length - 1; i >= 0; i--) {
@@ -415,8 +501,8 @@ export function splitHistory(context: CompatibleContext, targetModel?: TargetMod
     }
   }
   const messagesHistory: ChatMessage[] = [];
-  if (systemText.length > 0) {
-    const sys: SystemChatMessage = { role: "system", content: systemText };
+  if (leadingSystem.length > 0) {
+    const sys: SystemChatMessage = { role: "system", content: leadingSystem };
     messagesHistory.push(sys);
   }
   if (trailingUserIdx < 0) {

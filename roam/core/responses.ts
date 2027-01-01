@@ -18,19 +18,21 @@
 //   function_call        → { id, call_id, name, arguments (JSON string), status }
 //   message              → { role, content:[{type:"output_text",text}] }
 
-import type {
-  AssistantMessage,
-  Context,
-  ImageContent,
-  Model,
-  ThinkingLevel,
-  ToolCall,
-  ToolResultMessage,
-  UserMessage,
-  Tool,
-  TranscriptContext,
+import {
+  renderSystemMessageUpdate,
+  type AssistantMessage,
+  type Context,
+  type ImageContent,
+  type Model,
+  type SystemMessage,
+  type ThinkingLevel,
+  type ToolCall,
+  type ToolResultMessage,
+  type UserMessage,
+  type Tool,
+  type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { normalizeToolCallId, resolveSystemPrompt, sanitizeSurrogates } from "./messages.ts";
+import { normalizeToolCallId, sanitizeSurrogates, splitLeadingSystem } from "./messages.ts";
 import { REASONING_MAX_TOKENS_FLOOR, toReasoningEffort } from "./reasoning.ts";
 
 // ---------- request-side types ------------------------------------------
@@ -409,11 +411,11 @@ export function toResponsesInput(
   targetModel?: ResponsesTargetModel,
 ): unknown[] {
   const items: unknown[] = [];
-  const systemText = resolveSystemPrompt(context);
-  if (systemText.length > 0) items.push({ role: "system", content: systemText });
+  const { leadingSystem, rest } = splitLeadingSystem(context);
+  if (leadingSystem.length > 0) items.push({ role: "system", content: leadingSystem });
 
   let msgIndex = 0;
-  for (const msg of context.messages) {
+  for (const msg of rest) {
     const role = (msg as { role: string }).role;
     if (role === "user") items.push(userInputItem(msg as UserMessage));
     else if (role === "assistant") {
@@ -422,7 +424,10 @@ export function toResponsesInput(
         pushAssistantItems(items, assistant, msgIndex, targetModel);
       }
     } else if (role === "toolResult") items.push(toolResultInputItem(msg as ToolResultMessage, targetModel));
-    else if (role === "developer") {
+    else if (role === "system") {
+      const update = sanitizeSurrogates(renderSystemMessageUpdate(msg as SystemMessage));
+      if (update.length > 0) items.push({ role: "system", content: update });
+    } else if (role === "developer") {
       items.push({ role: "system", content: flattenText((msg as { content: unknown }).content) });
     }
     msgIndex++;

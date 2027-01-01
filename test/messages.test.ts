@@ -588,6 +588,106 @@ describe("splitHistory", () => {
     assert.equal(messages.length, 1);
   });
 
+  it("keeps the leading system message frozen and emits mid-conversation system deltas inline", () => {
+    const turn1 = normalizeContext({
+      systemPrompt: "base prompt",
+      messages: [
+        { role: "user", content: "start", timestamp: now },
+        assistantWith([{ type: "toolCall", id: "c1", name: "review", arguments: {} }]),
+        {
+          role: "toolResult",
+          toolCallId: "c1",
+          toolName: "review",
+          content: [{ type: "text", text: "ok" }],
+          isError: false,
+          timestamp: now + 1,
+        },
+      ],
+    });
+    const before = splitHistory(turn1);
+
+    const turn2 = {
+      messages: [
+        ...turn1.messages,
+        {
+          role: "system" as const,
+          content: "",
+          sections: { findings: "Fix #1 done", oldSection: null },
+          timestamp: now + 2,
+        },
+      ],
+    };
+    const afterDelta = splitHistory(turn2);
+
+    // Message #0 must remain byte-for-byte identical to turn 1 so prefix prompt caches hold.
+    assert.deepEqual(afterDelta.messagesHistory[0], before.messagesHistory[0]);
+    assert.equal((afterDelta.messagesHistory[0] as any).content, "base prompt");
+    const wire2 = [...afterDelta.messagesHistory, ...afterDelta.messages];
+    assert.deepEqual(wire2.map((m) => m.role), ["system", "user", "assistant", "tool", "user"]);
+    assert.match(String(wire2.at(-1)!.content), /<system-update>/);
+    assert.match(String(wire2.at(-1)!.content), /Updated system prompt section "findings":\n\nFix #1 done/);
+    assert.match(String(wire2.at(-1)!.content), /Removed system prompt section "oldSection"\./);
+
+    // Turn 3 preserves turn 2's full prefix byte-for-byte.
+    const turn3 = {
+      messages: [
+        ...turn2.messages,
+        assistantWith([{ type: "text", text: "continuing" }]),
+        { role: "user" as const, content: "next", timestamp: now + 3 },
+      ],
+    };
+    const afterNext = splitHistory(turn3);
+    const wire3 = [...afterNext.messagesHistory, ...afterNext.messages];
+    assert.deepEqual(wire3.slice(0, wire2.length), wire2);
+  });
+
+  it("merges mid-conversation system deltas into an adjacent user message without creating consecutive user turns", () => {
+    const ctx = normalizeContext({
+      systemPrompt: "base",
+      messages: [
+        { role: "user", content: "q1", timestamp: now },
+        assistantWith([{ type: "text", text: "a1" }]),
+        { role: "user", content: "q2", timestamp: now + 1 },
+      ],
+    });
+    ctx.messages.push(
+      { role: "system", content: "", sections: { memory: "new fact" }, timestamp: now + 2 },
+      assistantWith([{ type: "text", text: "a2" }]),
+      { role: "system", content: "", sections: { plan: "step 2" }, timestamp: now + 3 },
+      { role: "user", content: "q3", timestamp: now + 4 },
+    );
+
+    const { messagesHistory, messages } = splitHistory(ctx);
+    const wire = [...messagesHistory, ...messages];
+    assert.deepEqual(wire.map((m) => m.role), ["system", "user", "assistant", "user", "assistant", "user"]);
+    assert.equal(wire[0]!.content, "base");
+    assert.match(String(wire[3]!.content), /^q2\n\n<system-update>[\s\S]*new fact[\s\S]*<\/system-update>$/);
+    assert.match(String(wire[5]!.content), /^<system-update>[\s\S]*step 2[\s\S]*<\/system-update>\n\nq3$/);
+  });
+
+  it("skips tool-only mid-conversation system deltas that carry no text or section updates", () => {
+    const ctx = normalizeContext({
+      systemPrompt: "base",
+      messages: [
+        { role: "user", content: "q1", timestamp: now },
+        assistantWith([{ type: "text", text: "a1" }]),
+      ],
+    });
+    ctx.messages.push(
+      {
+        role: "system",
+        content: "",
+        toolsAdded: [{ name: "extra", description: "extra", parameters: { type: "object" } } as any],
+        timestamp: now + 1,
+      },
+      { role: "user", content: "q2", timestamp: now + 2 },
+    );
+    const { messagesHistory, messages } = splitHistory(ctx);
+    const wire = [...messagesHistory, ...messages];
+    assert.deepEqual(wire.map((m) => m.role), ["system", "user", "assistant", "user"]);
+    assert.equal(wire[3]!.content, "q2");
+  });
+
   it("joins a string[] systemPrompt (omp fork) into one system message", () => {
     const ctx = {
       systemPrompt: ["first block", "second block"],

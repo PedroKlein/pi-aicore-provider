@@ -232,6 +232,45 @@ describe("Claude prompt caching", () => {
     assert.equal(result.usage.totalTokens, 1040);
   });
 
+  it("preserves the cached leading system message when a mid-conversation system section changes", async () => {
+    const target = model(CLAUDE, true);
+    const turn1 = await send(target, {
+      ...CONTEXT,
+      messages: [...CONTEXT.messages, ...toolTurn("call_1", "done")],
+    });
+    const transcript = normalizeContext({
+      ...CONTEXT,
+      messages: [...CONTEXT.messages, ...toolTurn("call_1", "done")],
+    });
+    transcript.messages.push({
+      role: "system",
+      content: "",
+      sections: { plan: "Step 1 done" },
+      timestamp: 2,
+    });
+
+    let body: any;
+    mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/oauth/token")) return Response.json({ access_token: "token", expires_in: 3600 });
+      if (url.includes("/lm/deployments")) return Response.json({ resources: [{ id: "deployment" }] });
+      body = JSON.parse(String(init?.body));
+      const lines = [JSON.stringify({ final_result: { choices: [{ index: 0, delta: { role: "assistant", content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } } }), "[DONE]"];
+      return new Response(lines.map((line) => `data: ${line}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+    });
+    const stream = sapAiCoreStreams.streamSimple(target, transcript, { apiKey: API_KEY });
+    await stream.result();
+    const wire = [...body.messages_history, ...body.config.modules.prompt_templating.prompt.template];
+
+    // System message #0 is byte-for-byte identical (including its cache_control marker).
+    assert.deepEqual(wire[0], turn1.messages[0]);
+    // The inline <system-update> carries the trailing cache_control marker.
+    const tail = wire.at(-1);
+    assert.equal(tail.role, "user");
+    assert.equal(tail.content[0].cache_control.type, "ephemeral");
+    assert.match(tail.content[0].text, /Updated system prompt section "plan":\n\nStep 1 done/);
+  });
+
   for (const [streaming, reasoning] of [
     [true, [
       { content: "let me ", signature: "" },
