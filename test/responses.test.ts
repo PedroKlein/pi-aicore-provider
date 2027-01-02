@@ -203,6 +203,20 @@ describe("toResponsesInput", () => {
     const callIds = input.flatMap((item) => (item.call_id ? [item.call_id] : []));
     assert.deepEqual(callIds, ["call_1", "call_1"]);
   });
+
+  it("keeps leading system item frozen and emits mid-conversation system deltas inline", () => {
+    const input = toResponsesInput({
+      messages: [
+        { role: "system", content: "base prompt", timestamp: 0 },
+        { role: "user", content: "hi", timestamp: 1 },
+        { role: "system", content: "", sections: { plan: "step 1" }, timestamp: 2 },
+        { role: "user", content: "go", timestamp: 3 },
+      ],
+    }) as { role?: string; content?: string }[];
+    assert.deepEqual(input.map((item) => item.role), ["system", "user", "system", "user"]);
+    assert.equal(input[0]!.content, "base prompt");
+    assert.match(input[2]!.content ?? "", /Updated system prompt section "plan":\n\nstep 1/);
+  });
 });
 
 describe("responsesPath", () => {
